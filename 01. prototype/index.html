@@ -7401,21 +7401,42 @@ if(typeof _lo==='function')window.logout=function(){store.clear();SESSION_MOBILE
 
   const style = document.createElement('style');
   style.textContent = `
-    #lk-open{position:fixed;left:16px;bottom:16px;z-index:900;display:none;padding:12px 18px;border:0;border-radius:30px;background:#6f78e0;color:#fff;font-weight:600;cursor:pointer}
+    #lk-open{position:fixed;left:20px;bottom:20px;z-index:900;display:none;padding:11px 17px;border:1px solid #263b55;border-radius:10px;background:#18324f;color:#fff;font-weight:650;letter-spacing:.1px;box-shadow:0 5px 18px rgba(15,35,60,.18);cursor:pointer}
     #app.show ~ #lk-open{display:block}
-    #lk{width:min(520px,94vw);max-height:88vh;border:0;border-radius:14px;padding:20px;color:#3d4560}
-    #lk input[type=password]{width:100%;padding:10px;margin:6px 0;border:1px solid #e2e6f0;border-radius:8px}
-    #lk button,#lk .lk-pick{padding:8px 14px;margin:4px 4px 4px 0;border:1px solid #e2e6f0;border-radius:8px;background:#f1f3f9;cursor:pointer;display:inline-block}
-    #lk .lk-row{display:flex;align-items:center;gap:6px;border-top:1px solid #e2e6f0;padding:8px 0}
-    #lk .lk-row span{flex:1;overflow-wrap:anywhere;font-size:13px}
-    #lk-msg{color:#c0392b;font-size:13px;min-height:18px}`;
+    #lk{width:min(760px,94vw);max-height:88vh;overflow:auto;border:1px solid #d8e0e9;border-radius:16px;padding:26px;color:#243449;background:#fff;box-shadow:0 24px 70px rgba(15,35,60,.24)}
+    #lk::backdrop{background:rgba(12,25,42,.55);backdrop-filter:blur(3px)}
+    #lk h3{font-size:23px;font-weight:750;letter-spacing:-.4px;color:#1d3048;margin:2px 0 5px}
+    #lk .lk-subtitle{font-size:13px;color:#718096;margin:0 0 20px}
+    #lk .lk-head{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;margin-bottom:18px}
+    #lk #lk-close{margin:0;background:#fff;border:1px solid #d9e1ea;color:#42546a;padding:8px 13px}
+    #lk input[type=password]{display:block;width:100%;padding:11px 12px;margin:8px 0;border:1px solid #d9e1ea;border-radius:8px;background:#fbfcfe;color:#243449}
+    #lk button,#lk .lk-pick{padding:9px 13px;margin:4px 6px 4px 0;border:1px solid #d9e1ea;border-radius:8px;background:#f7f9fc;color:#31445b;font-size:13px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+    #lk button:hover,#lk .lk-pick:hover{background:#eef3f8;border-color:#bdcbd9}
+    #lk #lk-go,#lk #lk-lockbtn{background:#183b5b;border-color:#183b5b;color:#fff}
+    #lk #lk-go:hover,#lk #lk-lockbtn:hover{background:#244e73}
+    #lk #lk-erase{color:#9b3d3d;background:#fff;border-color:#ead6d6}
+    #lk .lk-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:15px;background:#f7f9fc;border:1px solid #e3e9f0;border-radius:11px;margin:16px 0}
+    #lk .lk-toolbar .lk-pick{margin:0;background:#fff}
+    #lk .lk-toolbar #lk-lockbtn{margin:0}
+    #lk .lk-section-label{font-size:11px;font-weight:750;letter-spacing:.8px;text-transform:uppercase;color:#7b8999;margin:22px 0 8px}
+    #lk .lk-row{display:flex;align-items:center;gap:8px;border:1px solid #e3e9f0;border-radius:10px;padding:12px;margin:8px 0;background:#fff}
+    #lk .lk-file-info{flex:1;min-width:0;display:flex;align-items:center;gap:11px}
+    #lk .lk-file-icon{width:38px;height:42px;flex:none;display:grid;place-items:center;border:1px solid #e1e7ee;border-radius:7px;background:#f5f8fb;color:#47617d;font-size:18px}
+    #lk .lk-file-name{font-size:13px;font-weight:650;color:#2d4057;overflow-wrap:anywhere}
+    #lk .lk-file-meta{font-size:11px;color:#8996a5;margin-top:3px}
+    #lk .lk-row .lk-action{margin:0;padding:8px 12px;background:#fff}
+    #lk .lk-row .lk-action.open{background:#edf4fa;border-color:#d4e2ef;color:#234d70}
+    #lk-msg{color:#a94442;font-size:12.5px;min-height:18px;margin-top:10px}
+    @media(max-width:560px){#lk{padding:18px}#lk .lk-row{flex-wrap:wrap}#lk .lk-file-info{flex-basis:100%}#lk .lk-row .lk-action{flex:1}}`;
   document.head.appendChild(style);
 
   document.getElementById('app').insertAdjacentHTML('afterend', `
     <button type="button" id="lk-open">🔒 My Locker</button>
     <dialog id="lk">
-      <button type="button" id="lk-close" style="float:right">Close</button>
-      <h3 style="margin-top:0">Document Locker</h3>
+      <div class="lk-head">
+        <div><h3>Document Locker</h3><p class="lk-subtitle">Secure storage for your personal documents</p></div>
+        <button type="button" id="lk-close">Close</button>
+      </div>
       <form id="lk-lock">
         <p id="lk-help" style="font-size:13px"></p>
         <input id="lk-pass" type="password" placeholder="Locker passphrase" autocomplete="off">
@@ -7424,9 +7445,12 @@ if(typeof _lo==='function')window.logout=function(){store.clear();SESSION_MOBILE
         <button type="button" id="lk-erase">Erase locker</button>
       </form>
       <div id="lk-files">
-        <label class="lk-pick">📷 Scan with camera<input type="file" accept="image/*" capture="environment" hidden></label>
-        <label class="lk-pick">⬆ Upload file<input type="file" accept="image/*,.pdf,.doc,.docx" multiple hidden></label>
-        <button type="button" id="lk-lockbtn">Lock</button>
+        <div class="lk-toolbar">
+          <label class="lk-pick">📷 Scan with camera<input type="file" accept="image/*" capture="environment" hidden></label>
+          <label class="lk-pick">＋ Upload document<input type="file" accept="image/*,.pdf,.doc,.docx" multiple hidden></label>
+          <button type="button" id="lk-lockbtn">🔒 Lock locker</button>
+        </div>
+        <div class="lk-section-label">Saved documents</div>
         <div id="lk-list"></div>
       </div>
       <div id="lk-msg"></div>
@@ -7492,9 +7516,36 @@ if(typeof _lo==='function')window.logout=function(){store.clear();SESSION_MOBILE
       const meta = JSON.parse(dec.decode(await unseal(key, rec.meta)));
       const row = document.createElement('div');
       row.className = 'lk-row';
-      const name = document.createElement('span');
-      name.textContent = meta.name + ' (' + Math.ceil(meta.size / 1024) + ' KB)';
+      const info = document.createElement('div');
+      info.className = 'lk-file-info';
+      const fileIcon = document.createElement('div');
+      fileIcon.className = 'lk-file-icon';
+      fileIcon.textContent = meta.type === 'application/pdf' ? 'PDF' : (meta.type && meta.type.startsWith('image/') ? 'IMG' : 'DOC');
+      const details = document.createElement('div');
+      details.style.minWidth = '0';
+      const name = document.createElement('div');
+      name.className = 'lk-file-name';
+      name.textContent = meta.name;
+      const fileMeta = document.createElement('div');
+      fileMeta.className = 'lk-file-meta';
+      fileMeta.textContent = Math.ceil(meta.size / 1024) + ' KB';
+      details.append(name, fileMeta);
+      info.append(fileIcon, details);
+
+      const open = document.createElement('button');
+      open.className = 'lk-action open';
+      open.textContent = 'Open';
+      open.onclick = async () => {
+        try {
+          const blob = new Blob([await unseal(key, rec.file)], { type: meta.type || 'application/octet-stream' });
+          const url = URL.createObjectURL(blob);
+          const tab = window.open(url, '_blank', 'noopener');
+          if (!tab) { URL.revokeObjectURL(url); say('Allow pop-ups to open this document, or use Download.'); return; }
+          setTimeout(() => URL.revokeObjectURL(url), 60000);
+        } catch (err) { say('Could not open this document. Please download it instead.'); }
+      };
       const get = document.createElement('button');
+      get.className = 'lk-action';
       get.textContent = 'Download';
       get.onclick = async () => {
         const url = URL.createObjectURL(new Blob([await unseal(key, rec.file)], { type: meta.type }));
@@ -7503,13 +7554,14 @@ if(typeof _lo==='function')window.logout=function(){store.clear();SESSION_MOBILE
         setTimeout(() => URL.revokeObjectURL(url), 1000);
       };
       const del = document.createElement('button');
+      del.className = 'lk-action';
       del.textContent = 'Delete';
       del.onclick = async () => {
         if (!confirm('Delete ' + meta.name + '?')) return;
         await run('files', 'readwrite', s => s.delete(id));
         showFiles();
       };
-      row.append(name, get, del);
+      row.append(info, open, get, del);
       list.append(row);
     }
     $('lk-list').replaceChildren(list);
@@ -7552,7 +7604,7 @@ if(typeof _lo==='function')window.logout=function(){store.clear();SESSION_MOBILE
           meta: await seal(k, enc.encode(JSON.stringify({ name: f.name, type: f.type, size: f.size }))),
           file: await seal(k, await f.arrayBuffer()) };
         await run('files', 'readwrite', s => s.add(rec));
-        if (window.notifyUser) window.notifyUser('Document saved to your locker');
+        if (window.notifyUser) window.notifyUser('Document saved to your locker', 'Document name: ' + f.name + '\nFile size: ' + Math.ceil(f.size / 1024) + ' KB');
       } catch (x) { say('Could not save ' + f.name + '. Browser storage may be full.'); }
     }
     input.value = '';
