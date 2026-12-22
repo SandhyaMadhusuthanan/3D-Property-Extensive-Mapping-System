@@ -5,7 +5,6 @@
   href="https://unpkg.com/maplibre-gl@6.23.1/dist/maplibre-gl.css"
   rel="stylesheet"
 />
-  <div id="ulpin-3d-map"></div>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>ULPIN — 3D Property Mapping System</title>
@@ -14,7 +13,8 @@
 <style>
 #ulpin-3d-map {
     width: 100%;
-    height: 550px;
+    height: 420px;
+    min-height: 320px;
     border-radius: 14px;
     overflow: hidden;
 }
@@ -7412,8 +7412,6 @@ if(typeof _lo==='function')window.logout=function(){store.clear();SESSION_MOBILE
 
   const style = document.createElement('style');
   style.textContent = `
-    #lk-open{position:fixed;left:20px;bottom:20px;z-index:900;display:none;padding:11px 17px;border:1px solid #263b55;border-radius:10px;background:#18324f;color:#fff;font-weight:650;letter-spacing:.1px;box-shadow:0 5px 18px rgba(15,35,60,.18);cursor:pointer}
-    #app.show ~ #lk-open{display:block}
     #lk{width:min(760px,94vw);max-height:88vh;overflow:auto;border:1px solid #d8e0e9;border-radius:16px;padding:26px;color:#243449;background:#fff;box-shadow:0 24px 70px rgba(15,35,60,.24)}
     #lk::backdrop{background:rgba(12,25,42,.55);backdrop-filter:blur(3px)}
     #lk h3{font-size:23px;font-weight:750;letter-spacing:-.4px;color:#1d3048;margin:2px 0 5px}
@@ -7442,7 +7440,6 @@ if(typeof _lo==='function')window.logout=function(){store.clear();SESSION_MOBILE
   document.head.appendChild(style);
 
   document.getElementById('app').insertAdjacentHTML('afterend', `
-    <button type="button" id="lk-open">🔒 My Locker</button>
     <dialog id="lk">
       <div class="lk-head">
         <div><h3>Document Locker</h3><p class="lk-subtitle">Secure storage for your personal documents</p></div>
@@ -7632,7 +7629,7 @@ if(typeof _lo==='function')window.logout=function(){store.clear();SESSION_MOBILE
     t.oncomplete = showLock;
   };
 
-  $('lk-open').onclick = () => { say(''); $('lk').showModal(); if (key) showFiles(); else showLock(); };
+  // Locker launcher is intentionally hidden from the sidebar/dashboard UI.
   $('lk-close').onclick = () => $('lk').close();
   $('lk-lockbtn').onclick = showLock;
 
@@ -7668,7 +7665,8 @@ if(typeof _lo==='function')window.logout=function(){store.clear();SESSION_MOBILE
 .loc-opt{text-align:left;padding:8px 12px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:inherit;font:inherit;font-size:12.5px;cursor:pointer;}
 .loc-opt:hover,.loc-opt:focus-visible{border-color:var(--indigo);}
 .loc-body{display:grid;grid-template-columns:1.3fr 1fr;gap:14px;margin-top:12px;}
-.loc-body .gmap-stage{height:280px;margin:0;}
+.loc-body .gmap-stage{height:420px;margin:0;}
+.loc-body .gmap-stage #ulpin-3d-map{height:100%;}
 .loc-addr{font-size:13px;line-height:1.55;margin:0 0 4px;}
 .loc-near{display:flex;flex-direction:column;gap:6px;max-height:190px;overflow:auto;}
 .loc-near .loc-opt{display:flex;justify-content:space-between;gap:10px;}
@@ -7739,7 +7737,7 @@ function render(){
     :near.length?near.map(n=>`<button type="button" class="loc-opt" data-loc="open" data-fn="${n.fn}" data-id="${esc(n.p.id)}"><span>${n.icon} <b>${esc(n.p.name)}</b><br>${esc(n.p.addr)}</span><span style="white-space:nowrap;">${fmtKm(n.d)}</span></button>`).join('')
     :`<p class="page-sub" style="margin:0;">No tracked properties within ${NEAR_KM} km. The nearest tracked locality is ${esc(na.a.name)} (${fmtKm(na.d)} away).</p>`;
   /* Built once; later renders update only the parts, so the map reloads only when the location changes. */
-  if(!el.firstChild)el.innerHTML='<div class="loc-top"></div><div class="loc-body"><div class="gmap-stage"><iframe title="Map of selected location" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe></div><div class="loc-info"></div></div><p class="page-sub" style="margin:8px 0 0;font-size:11px;">Your location stays in this browser tab. To show the map and address, it is sent to Google Maps and OpenStreetMap. Property distances are approximate (locality level).</p>';
+  if(!el.firstChild)el.innerHTML='<div class="loc-top"></div><div class="loc-body"><div class="gmap-stage"><div id="ulpin-3d-map" aria-label="Interactive 3D map of the selected location"></div></div><div class="loc-info"></div></div><p class="page-sub" style="margin:8px 0 0;font-size:11px;">Map tiles and building data are provided by OpenFreeMap and OpenStreetMap. Property distances are approximate (locality level).</p>';
   el.querySelector('.loc-top').innerHTML=`
     <div class="loc-head"><h4 style="margin:0;font-size:14px;">📍 Your Location</h4>
       <div class="loc-actions">
@@ -7752,8 +7750,11 @@ function render(){
         <button type="button" class="btn primary sm" data-loc="search">Search</button>
         <button type="button" class="btn ghost sm" data-loc="default">Use Salem</button></div>
       <div class="loc-results">${resultsHTML()}</div></div>`:''}`;
-  const frame=el.querySelector('iframe');
-  if(frame.getAttribute('src')!==mapSrc())frame.setAttribute('src',mapSrc());
+  window.ULPIN_MAP_CENTER = hasPoint()
+    ? { lng: loc.lng, lat: loc.lat, label: loc.label }
+    : { lng: 78.1460, lat: 11.6643, label: 'Salem demonstration location' };
+  window.dispatchEvent(new CustomEvent('ulpin-location-updated', { detail: window.ULPIN_MAP_CENTER }));
+  requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
   el.querySelector('.loc-info').innerHTML=`
         <p class="loc-addr"><b>${esc(loc.label)}</b><br>${esc(loc.address)}</p>
         <p class="page-sub" style="margin:0 0 10px;font-size:11.5px;">${src}${hasPoint()?` · ${loc.lat.toFixed(5)}, ${loc.lng.toFixed(5)}`:''}${loc.accuracy?` · accurate to about ${fmtKm(loc.accuracy/1000)}`:''}</p>
@@ -7936,52 +7937,95 @@ window.renderAreaReportCards=function(){
 import * as maplibregl from
 'https://unpkg.com/maplibre-gl@6.23.1/dist/maplibre-gl.mjs';
 
-const map = new maplibregl.Map({
-    container: 'ulpin-3d-map',
+let ulpinMap = null;
+let mapContainer = null;
+let buildingLayerAdded = false;
 
-    style: 'https://tiles.openfreemap.org/styles/bright',
+function currentCenter() {
+    return window.ULPIN_MAP_CENTER || { lng: 78.1460, lat: 11.6643 };
+}
 
-    center: [78.1460, 11.6643],
+function updateMapLocation(detail) {
+    if (!ulpinMap || !detail) return;
+    ulpinMap.flyTo({
+        center: [detail.lng, detail.lat],
+        zoom: 16,
+        pitch: 60,
+        bearing: -20,
+        essential: true
+    });
+}
 
-    zoom: 15,
+function initializeULPINMap() {
+    const container = document.getElementById('ulpin-3d-map');
+    if (!container || container === mapContainer) return;
+    mapContainer = container;
 
-    pitch: 60,
+    if (ulpinMap) {
+        ulpinMap.remove();
+        ulpinMap = null;
+        buildingLayerAdded = false;
+    }
 
-    bearing: -20
-});
-map.on('load', () => {
-
-    map.addSource('openfreemap', {
-        url: 'https://tiles.openfreemap.org/planet',
-        type: 'vector'
+    const center = currentCenter();
+    ulpinMap = new maplibregl.Map({
+        container,
+        style: 'https://tiles.openfreemap.org/styles/bright',
+        center: [center.lng, center.lat],
+        zoom: 16,
+        pitch: 60,
+        bearing: -20,
+        attributionControl: true
     });
 
-    map.addLayer({
-        id: 'ulpin-3d-buildings',
-        source: 'openfreemap',
-        'source-layer': 'building',
-        type: 'fill-extrusion',
-        minzoom: 15,
+    ulpinMap.addControl(new maplibregl.NavigationControl(), 'top-right');
 
-        filter: ['!=', ['get', 'hide_3d'], true],
-
-        paint: {
-            'fill-extrusion-color': '#b9c8d8',
-            'fill-extrusion-height': [
-                'get', 'render_height'
-            ],
-            'fill-extrusion-base': [
-                'get', 'render_min_height'
-            ],
-            'fill-extrusion-opacity': 0.85
+    ulpinMap.on('load', () => {
+        if (!ulpinMap.getSource('openfreemap')) {
+            ulpinMap.addSource('openfreemap', {
+                url: 'https://tiles.openfreemap.org/planet',
+                type: 'vector'
+            });
         }
+
+        if (!buildingLayerAdded && !ulpinMap.getLayer('ulpin-3d-buildings')) {
+            ulpinMap.addLayer({
+                id: 'ulpin-3d-buildings',
+                source: 'openfreemap',
+                'source-layer': 'building',
+                type: 'fill-extrusion',
+                minzoom: 14,
+                filter: ['!=', ['get', 'hide_3d'], true],
+                paint: {
+                    'fill-extrusion-color': '#b9c8d8',
+                    'fill-extrusion-height': [
+                        'coalesce', ['get', 'render_height'], ['get', 'height'], 8
+                    ],
+                    'fill-extrusion-base': [
+                        'coalesce', ['get', 'render_min_height'], 0
+                    ],
+                    'fill-extrusion-opacity': 0.88
+                }
+            });
+            buildingLayerAdded = true;
+        }
+        ulpinMap.resize();
     });
+}
 
+window.addEventListener('ulpin-location-updated', event => {
+    if (ulpinMap) updateMapLocation(event.detail);
 });
-map.addControl(
-    new maplibregl.NavigationControl()
-);
 
+// The location card is created only after the user enters the dashboard.
+const observer = new MutationObserver(() => {
+    const container = document.getElementById('ulpin-3d-map');
+    if (container && container !== mapContainer) initializeULPINMap();
+});
+observer.observe(document.body, { childList: true, subtree: true });
+
+// Also handle the case where the dashboard is already rendered.
+initializeULPINMap();
 </script>
 </body>
 </html>
