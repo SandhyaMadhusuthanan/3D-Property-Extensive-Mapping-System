@@ -7932,5 +7932,56 @@ window.renderAreaReportCards=function(){
 })();
 </script>
 
+<script type="module">
+import * as maplibregl from
+'https://unpkg.com/maplibre-gl@6.23.1/dist/maplibre-gl.mjs';
+
+const map = new maplibregl.Map({
+    container: 'ulpin-3d-map',
+
+    style: 'https://tiles.openfreemap.org/styles/bright',
+
+    center: [78.1460, 11.6643],
+
+    zoom: 15,
+
+    pitch: 60,
+
+    bearing: -20
+});
+map.on('load', () => {
+
+    map.addSource('openfreemap', {
+        url: 'https://tiles.openfreemap.org/planet',
+        type: 'vector'
+    });
+
+    map.addLayer({
+        id: 'ulpin-3d-buildings',
+        source: 'openfreemap',
+        'source-layer': 'building',
+        type: 'fill-extrusion',
+        minzoom: 15,
+
+        filter: ['!=', ['get', 'hide_3d'], true],
+
+        paint: {
+            'fill-extrusion-color': '#b9c8d8',
+            'fill-extrusion-height': [
+                'get', 'render_height'
+            ],
+            'fill-extrusion-base': [
+                'get', 'render_min_height'
+            ],
+            'fill-extrusion-opacity': 0.85
+        }
+    });
+
+});
+map.addControl(
+    new maplibregl.NavigationControl()
+);
+
+</script>
 </body>
 </html>
