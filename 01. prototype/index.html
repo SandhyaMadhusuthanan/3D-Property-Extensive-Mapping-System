@@ -7738,14 +7738,19 @@ if(typeof _lo==='function')window.logout=function(){store.clear();SESSION_MOBILE
 .loc-near{display:flex;flex-direction:column;gap:6px;max-height:190px;overflow:auto;}
 .loc-near .loc-opt{display:flex;justify-content:space-between;gap:10px;}
 .loc-tag{display:inline-block;margin-top:6px;font-size:11px;font-weight:700;color:var(--indigo-dim);}
+.live-near{max-height:290px;}
+.live-place{align-items:flex-start!important;}
+.live-place small{font-size:10.5px;color:var(--ink-dim);line-height:1.45;}
 @media(max-width:760px){.loc-body{grid-template-columns:1fr;}}
 </style>
 <script id="loc-js">
 (function(){
 const DEF={lat:11.6643,lng:78.1460,label:'Salem',address:'Salem, Tamil Nadu, India',source:'default'};
 const PAGES=['dashboard'];
-const NEAR_KM=25;
+const NEAR_KM=10;
 let loc={...DEF}, msg=null, manual=false, results=[], query='', busy=false, seq=0;
+let livePlaces=[], liveStatus='idle', liveError='', liveRequest=0;
+const LIVE_RADIUS_KM=10;
 
 /* Offline suggestions (approximate centre points) */
 const PLACES=[['Salem (city centre)',11.6643,78.1460],['Fairlands',11.6716,78.1348],['Attur Main Road',11.6789,78.1502],['Hasthampatti',11.6690,78.1600],
@@ -7776,6 +7781,58 @@ function nearbyItems(){
   add(APARTMENTS,'Apartment','🏢','openProp');add(SHOPS,'Shop','🏬','openShop');
   add(COMPLEXES,'Complex','🏗️','openProp');add(LAND_LAYOUTS,'Land layout','🟩','openLandLayout');
   return out.filter(x=>x.d<=NEAR_KM).sort((a,b)=>a.d-b.d).slice(0,8);
+}
+
+
+/* ---------- live OpenStreetMap property discovery ---------- */
+async function loadNearbyData(){
+  if(!hasPoint()) return;
+  const requestId=++liveRequest;
+  liveStatus='loading'; liveError=''; livePlaces=[];
+  render();
+  try{
+    const params=new URLSearchParams({
+      lat:String(loc.lat), lng:String(loc.lng), radiusKm:String(LIVE_RADIUS_KM)
+    });
+    const response=await fetch('/api/nearby?'+params.toString(), {
+      headers:{'Accept':'application/json'}
+    });
+    const payload=await response.json();
+    if(!response.ok) throw new Error(payload.message||'Nearby data service is unavailable.');
+    if(requestId!==liveRequest) return;
+    livePlaces=Array.isArray(payload.features)?payload.features:[];
+    liveStatus='ready';
+    window.dispatchEvent(new CustomEvent('ulpin-live-data-updated',{
+      detail:{features:livePlaces,center:{lat:loc.lat,lng:loc.lng},radiusKm:LIVE_RADIUS_KM}
+    }));
+  }catch(error){
+    if(requestId!==liveRequest) return;
+    liveStatus='error';
+    liveError=error.message||'Could not load nearby OpenStreetMap data.';
+    livePlaces=[];
+    window.dispatchEvent(new CustomEvent('ulpin-live-data-updated',{
+      detail:{features:[],center:{lat:loc.lat,lng:loc.lng},radiusKm:LIVE_RADIUS_KM}
+    }));
+  }
+  render();
+}
+function liveCategoryLabel(category){
+  return ({building:'Building',house:'House',apartments:'Apartment building',
+    shop:'Shop / business',land:'Land-use area'})[category]||'Mapped place';
+}
+function livePlacesHTML(){
+  if(liveStatus==='loading') return '<p class="page-sub">Searching OpenStreetMap for mapped buildings, shops and land-use areas within 10 km…</p>';
+  if(liveStatus==='error') return `<p class="page-sub" style="color:var(--red)">${esc(liveError)}. The 3D basemap may still show building outlines.</p><button class="btn ghost sm" type="button" data-loc="reload-live">Retry nearby data</button>`;
+  if(liveStatus!=='ready') return '<p class="page-sub">Nearby live data will load after location detection.</p>';
+  if(!livePlaces.length) return '<p class="page-sub">No matching OpenStreetMap features were returned for this area. This does not mean the area has no properties; local map coverage may be incomplete.</p>';
+  const counts=livePlaces.reduce((a,p)=>(a[p.category]=(a[p.category]||0)+1,a),{});
+  const summary=Object.entries(counts).map(([k,v])=>`${v} ${liveCategoryLabel(k).toLowerCase()}${v===1?'':'s'}`).join(' · ');
+  return `<p class="page-sub" style="margin:0 0 7px">${livePlaces.length.toLocaleString()} mapped features · ${esc(summary)} · within 10 km</p>`+
+    `<div class="loc-near live-near">${livePlaces.slice(0,300).map(p=>{
+      const title=p.name||liveCategoryLabel(p.category);
+      const detail=[p.address,p.buildingType,p.levels?`${p.levels} floors`:null,p.distanceKm!=null?fmtKm(p.distanceKm):null].filter(Boolean).join(' · ');
+      return `<button type="button" class="loc-opt live-place" data-live-id="${esc(p.id)}"><span><b>${esc(title)}</b><br><small>${esc(liveCategoryLabel(p.category))}${detail?' · '+esc(detail):''}</small></span><span>↗</span></button>`;
+    }).join('')}${livePlaces.length>300?`<p class="page-sub">Showing the first 300 of ${livePlaces.length} results. All results are available as map features.</p>`:''}</div>`;
 }
 
 /* ---------- card ---------- */
@@ -7825,8 +7882,9 @@ function render(){
   el.querySelector('.loc-info').innerHTML=`
         <p class="loc-addr"><b>${esc(loc.label)}</b><br>${esc(loc.address)}</p>
         <p class="page-sub" style="margin:0 0 10px;font-size:11.5px;">${src}${hasPoint()?` · ${loc.lat.toFixed(5)}, ${loc.lng.toFixed(5)}`:''}${loc.accuracy?` · accurate to about ${fmtKm(loc.accuracy/1000)}`:''}</p>
-        <h4 style="margin:0 0 6px;font-size:13px;">Nearby properties</h4>
-        <div class="loc-near">${nearHTML}</div>`;
+        <h4 style="margin:0 0 6px;font-size:13px;">Live nearby buildings, shops &amp; land</h4>
+        ${hasPoint()?livePlacesHTML():'<p class="page-sub">Detect your location to search within a 10 km radius.</p>'}
+        <p class="page-sub" style="font-size:10.5px;margin-top:8px;">OpenStreetMap data is community-mapped and may be incomplete. These are mapped features, not verified ownership records.</p>`;
 }
 
 /* ---------- one selected location drives every page ---------- */
@@ -7846,7 +7904,7 @@ function apply(){
   GATED.forEach(id=>{const page=document.querySelector(`.page[data-page="${id}"]`);if(!page)return;
     let n=page.querySelector(':scope > .loc-empty');
     if(!n){n=document.createElement('div');n.className='card loc-empty';const c=page.querySelector(':scope > .crumbs');c?c.after(n):page.prepend(n);}
-    n.innerHTML=`<h4 style="margin:0 0 6px">No property records for ${esc(loc.label)}</h4><p class="page-sub" style="margin:0">This prototype only holds demo records for its listed localities, and none is within 10 km of the selected location. Change the location from the Dashboard.</p>`;});
+    n.innerHTML=`<h4 style="margin:0 0 6px">Live map for ${esc(loc.label)}</h4><p class="page-sub" style="margin:0">The legacy Salem sample registers are hidden outside their demonstration area. The location panel and 3D map load available OpenStreetMap buildings, shops and land-use features within 10 km. Verified parcel and ownership records require authorized government data.</p>`;});
 
   const dash=document.querySelector('.page[data-page="dashboard"]'), near=own&&!out?nearbyItems():null;
   if(dash){
@@ -7885,7 +7943,9 @@ function syncPages(){
 }
 function setLoc(next,message){
   seq++;busy=false;loc=next;msg=message||null;manual=false;results=[];query='';
+  liveRequest++;livePlaces=[];liveStatus='idle';liveError='';
   render();syncPages();
+  if(hasPoint()) loadNearbyData();
 }
 function openManual(){manual=true;render();const i=document.querySelector('.page.active .loc-input');if(i)i.focus({preventScroll:true});}
 
@@ -7954,12 +8014,20 @@ function pick(r){
 document.addEventListener('click',e=>{
   const b=e.target.closest('[data-loc]');if(!b)return;
   const a=b.dataset.loc;
-  if(a==='gps')detect();
+  if(a==='reload-live')loadNearbyData();
+  else if(a==='gps')detect();
   else if(a==='manual'){seq++;busy=false;msg=null;if(manual){manual=false;render();}else openManual();}
   else if(a==='search')search();
   else if(a==='pick')pick(results[+b.dataset.i]);
   else if(a==='default')setLoc({...DEF},{text:'Showing Salem, the default demonstration location.'});
   else if(a==='open')({openProp,openShop,openLandLayout})[b.dataset.fn](b.dataset.id);
+});
+document.addEventListener('click',e=>{
+  const item=e.target.closest('[data-live-id]');
+  if(!item)return;
+  const p=livePlaces.find(x=>x.id===item.dataset.liveId);
+  if(!p)return;
+  window.dispatchEvent(new CustomEvent('ulpin-focus-live-feature',{detail:p}));
 });
 document.addEventListener('input',e=>{if(e.target.classList.contains('loc-input')){query=e.target.value;results=localMatches(query);showResults();}});
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.classList.contains('loc-input')){e.preventDefault();search();}});
@@ -8032,6 +8100,7 @@ import * as maplibregl from
 let ulpinMap = null;
 let mapContainer = null;
 let buildingLayerAdded = false;
+let liveGeoJSON = {type:'FeatureCollection',features:[]};
 
 function currentCenter() {
     return window.ULPIN_MAP_CENTER || { lng: 78.1460, lat: 11.6643 };
@@ -8101,10 +8170,100 @@ function initializeULPINMap() {
             });
             buildingLayerAdded = true;
         }
+
+        if (!ulpinMap.getSource('ulpin-live-data')) {
+            ulpinMap.addSource('ulpin-live-data', {
+                type: 'geojson',
+                data: liveGeoJSON
+            });
+            ulpinMap.addLayer({
+                id: 'ulpin-live-points',
+                type: 'circle',
+                source: 'ulpin-live-data',
+                paint: {
+                    'circle-radius': ['interpolate', ['linear'], ['zoom'], 11, 3, 16, 6, 19, 8],
+                    'circle-color': [
+                        'match', ['get', 'category'],
+                        'shop', '#f59e0b',
+                        'land', '#22a06b',
+                        'house', '#3b82f6',
+                        'apartments', '#8b5cf6',
+                        '#0ea5e9'
+                    ],
+                    'circle-stroke-color': '#ffffff',
+                    'circle-stroke-width': 1.5,
+                    'circle-opacity': 0.95
+                }
+            });
+            ulpinMap.addLayer({
+                id: 'ulpin-live-labels',
+                type: 'symbol',
+                source: 'ulpin-live-data',
+                minzoom: 16,
+                layout: {
+                    'text-field': ['coalesce', ['get', 'name'], ['get', 'label']],
+                    'text-size': 10,
+                    'text-offset': [0, 1.2],
+                    'text-anchor': 'top',
+                    'text-optional': true
+                },
+                paint: {
+                    'text-color': '#172033',
+                    'text-halo-color': '#ffffff',
+                    'text-halo-width': 1.2
+                }
+            });
+            ulpinMap.on('click', 'ulpin-live-points', e => {
+                const f = e.features && e.features[0];
+                if (!f) return;
+                const p = f.properties || {};
+                const node = document.createElement('div');
+                node.style.cssText = 'font:12px/1.5 system-ui;min-width:170px;color:#172033';
+                const title = document.createElement('b');
+                title.textContent = p.name || p.label || 'Mapped property feature';
+                const body = document.createElement('div');
+                body.textContent = [p.categoryLabel, p.buildingType, p.levels ? p.levels + ' floors' : '', p.address].filter(Boolean).join(' · ');
+                node.append(title, body);
+                new maplibregl.Popup({closeButton:true, maxWidth:'260px'})
+                    .setLngLat(e.lngLat).setDOMContent(node).addTo(ulpinMap);
+            });
+            ulpinMap.on('mouseenter', 'ulpin-live-points', () => {
+                ulpinMap.getCanvas().style.cursor = 'pointer';
+            });
+            ulpinMap.on('mouseleave', 'ulpin-live-points', () => {
+                ulpinMap.getCanvas().style.cursor = '';
+            });
+        }
         ulpinMap.resize();
     });
 }
 
+window.addEventListener('ulpin-live-data-updated', event => {
+    const items = event.detail && Array.isArray(event.detail.features) ? event.detail.features : [];
+    liveGeoJSON = {
+        type: 'FeatureCollection',
+        features: items.filter(p => Number.isFinite(Number(p.lat)) && Number.isFinite(Number(p.lng))).map(p => ({
+            type: 'Feature',
+            geometry: {type:'Point', coordinates:[Number(p.lng), Number(p.lat)]},
+            properties: {
+                id:p.id, name:p.name || '', label:p.label || '',
+                category:p.category || 'building',
+                categoryLabel:p.categoryLabel || '',
+                buildingType:p.buildingType || '',
+                levels:p.levels || '',
+                address:p.address || ''
+            }
+        }))
+    };
+    if (ulpinMap && ulpinMap.getSource('ulpin-live-data')) {
+        ulpinMap.getSource('ulpin-live-data').setData(liveGeoJSON);
+    }
+});
+window.addEventListener('ulpin-focus-live-feature', event => {
+    const p=event.detail;
+    if(!ulpinMap || !p) return;
+    ulpinMap.flyTo({center:[Number(p.lng),Number(p.lat)],zoom:18,pitch:60,bearing:-20,essential:true});
+});
 window.addEventListener('ulpin-location-updated', event => {
     if (ulpinMap) updateMapLocation(event.detail);
 });
