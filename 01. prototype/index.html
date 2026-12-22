@@ -7261,9 +7261,16 @@ if(typeof _lo==='function')window.logout=function(){store.clear();SESSION_MOBILE
     if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) userEmail = v;
   }, true);
 
-  document.addEventListener('click', e => {
+   document.addEventListener('click', e => {
     const b = e.target.closest('button');
-    if (b && b.textContent.includes('Verify OTP')) verifyClicked = true;
+    if (!b) return;
+    if (b.textContent.includes('Send Email OTP')) {
+      const box = [...document.querySelectorAll('input')].find(i =>
+        i.getClientRects().length && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(i.value.trim()));
+      if (box) userEmail = box.value.trim();
+      console.log('Login mail will go to:', userEmail);
+    }
+    if (b.textContent.includes('Verify OTP')) verifyClicked = true;
   }, true);
 
   // Waits for the success message, then sends the login mail
