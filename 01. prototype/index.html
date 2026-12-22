@@ -785,20 +785,23 @@ html body .gm-card.read .gm-from,html body .gm-card.read .gm-sub{font-weight:400
       <div class="field"><label>Password</label><input id="password" type="password" value="demo@1234" autocomplete="off"></div>
       <div class="login-error" id="login-error">Invalid User ID or password. Try the demo credentials below.</div>
 
-      <div class="field">
-        <label>Email Address</label>
-        <input id="otp-email" type="email" inputmode="email" maxlength="254" placeholder="Enter your email address" autocomplete="email">
-        <div class="field-hint">We'll send a 6-digit verification code to this email address.</div>
-        <div class="field-error" id="otp-email-error">Enter a valid email address.</div>
+      <div class="field mobile-field">
+        <label>Registered Mobile Number</label>
+        <div class="mobile-input-wrap">
+          <span class="cc">+91</span>
+          <input id="otp-mobile" type="tel" inputmode="numeric" maxlength="10" placeholder="98XXXXXX10" autocomplete="off">
+        </div>
+        <div class="field-hint">We'll send a 6-digit One-Time Password to this number.</div>
+        <div class="field-error" id="otp-mobile-error">Enter a valid 10-digit mobile number.</div>
       </div>
 
-      <button class="login-btn" id="otp-send-btn" onclick="sendOtp()">Send Email OTP</button>
+      <button class="login-btn" id="otp-send-btn" onclick="sendOtp()">Send OTP</button>
     </div>
 
     <!-- ===== STEP 2: Enter OTP (shown after credentials + mobile are accepted) ===== -->
     <div id="otp-step-verify" style="display:none;">
       <button type="button" class="otp-back" onclick="otpChangeNumber()">← Back</button>
-      <p class="otp-sent-to">OTP sent to <b id="otp-sent-email">your email address</b><a onclick="otpChangeNumber()">Change</a></p>
+      <p class="otp-sent-to">OTP sent to <b id="otp-sent-mobile">+91 XXXXXXXXXX</b><a onclick="otpChangeNumber()">Change</a></p>
 
       <div class="field">
         <label>Enter 6-digit OTP</label>
@@ -817,14 +820,17 @@ html body .gm-card.read .gm-from,html body .gm-card.read .gm-sub{font-weight:400
 
       <p class="otp-resend" id="otp-resend-wrap">Didn't get the code? <a id="otp-resend-link" onclick="sendOtp(true)">Resend OTP</a></p>
 
-
+      <div class="otp-demo-note" id="otp-demo-note">
+        Demo build — no real SMS is sent.<br>Sample OTP: <b id="otp-demo-code">123456</b>
+        <a href="#" onclick="otpAutofill();return false;" style="margin-left:10px;color:var(--indigo);font-weight:600;font-size:12px;">Autofill</a>
+      </div>
     </div>
 
     <div class="demo-box">
-      Prototype account access — choose a role and use the sample User ID and password below. Email OTP verification is sent through the configured ULPIN backend; use an email inbox you can access. The demo account credentials are still checked locally in this prototype and are not connected to a production user database.<br><br>
-      <b>Government Official</b> — User ID <b>GO12345</b> · Password <b>demo@1234</b> — sees every record in full, nothing hidden.<br>
-      <b>Owner / Citizen</b> — User ID <b>OWN100512</b> · Password <b>owner@1234</b> — sees only their own property's full details, plus vacant/sold status on everything else.<br>
-      <b>Joint Ownership Member</b> — User ID <b>OWNJT4412</b> · Password <b>joint@1234</b> — logs in as Mr. Rajesh Kumar, a member of "Palm Grove Joint Farmland". Sees full member/share/price details for that one land only; every other joint land and property stays private.
+      Demo build — login is simulated locally, no real account is checked. Pick a role above, enter the User ID + password, add any valid 10-digit mobile number, then enter the sample OTP <b>123456</b> (shown on the next screen).<br><br>
+      <b>Government Official</b> — User ID <b>GO12345</b> · Password <b>demo@1234</b> + any valid mobile number — sees every record in full, nothing hidden.<br>
+      <b>Owner / Citizen</b> — User ID <b>OWN100512</b> · Password <b>owner@1234</b> + any valid mobile number — sees only their own property's full details, plus vacant/sold status on everything else.<br>
+      <b>Joint Ownership Member</b> — User ID <b>OWNJT4412</b> · Password <b>joint@1234</b> + any valid mobile number — logs in as Mr. Rajesh Kumar, a member of "Palm Grove Joint Farmland". Sees full member/share/price details for that one land only; every other joint land and property stays private.
     </div>
 
   </div>
@@ -4673,24 +4679,27 @@ function logout(){
 }
 
 /* ======================================================================
-   EMAIL OTP LOGIN — uses the Render/Express API and Brevo delivery.
-   The API is same-origin when this prototype is served by the Express app.
+   OTP LOGIN — role selection, mobile entry, demo OTP generation/verify,
+   success popup, then hands off to the same enterApp() the password
+   login uses.
 ====================================================================== */
 let OTP_ROLE = 'official';
-let OTP_EMAIL_CONFIRMED = '';
+const SAMPLE_OTP = '123456';
+let OTP_GENERATED = null;
+let OTP_MOBILE_MASKED = '';
 let OTP_RESEND_TIMER = null;
 
+/* Puts the login card back to step 1 (used after logout / successful login). */
 function resetLoginFlow(){
-  document.getElementById('otp-email').value = '';
+  document.getElementById('otp-mobile').value = '';
   document.getElementById('login-error').style.display = 'none';
-  document.getElementById('otp-email-error').style.display = 'none';
-  const sb = document.getElementById('otp-send-btn'); sb.disabled = false; sb.innerHTML = 'Send Email OTP';
+  const sb = document.getElementById('otp-send-btn'); sb.disabled = false; sb.innerHTML = 'Send OTP';
   const vb = document.getElementById('otp-verify-btn'); vb.disabled = false; vb.innerHTML = 'Verify OTP &amp; Login';
   LOGIN_ACCOUNT = null;
-  OTP_EMAIL_CONFIRMED = '';
   otpChangeNumber();
 }
 
+/* Role toggle just pre-fills the demo User ID + password. */
 document.querySelectorAll('#login-role-toggle button').forEach(btn=>{
   btn.addEventListener('click', ()=>{
     document.querySelectorAll('#login-role-toggle button').forEach(b=>b.classList.remove('active'));
@@ -4705,141 +4714,184 @@ document.querySelectorAll('#login-role-toggle button').forEach(btn=>{
 ['userid','password'].forEach(id=>{
   document.getElementById(id).addEventListener('input', ()=>{ document.getElementById('login-error').style.display='none'; });
 });
+/* Enter key: step 1 -> Send OTP, step 2 -> Verify */
 document.getElementById('otp-step-mobile').addEventListener('keydown', e=>{ if(e.key==='Enter'){ e.preventDefault(); sendOtp(); } });
 document.getElementById('otp-step-verify').addEventListener('keydown', e=>{ if(e.key==='Enter'){ e.preventDefault(); verifyOtp(); } });
 
-function otpValidEmail(value){
-  const email=String(value||'').trim();
-  return email.length<=254 && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email);
+/* Digits only, capped at 10, while typing */
+document.getElementById('otp-mobile').addEventListener('input', function(){
+  this.value = this.value.replace(/\D/g,'').slice(0,10);
+  document.getElementById('otp-mobile-error').style.display = 'none';
+});
+
+function otpValidMobile(v){
+  return /^[6-9]\d{9}$/.test(v);
 }
-function otpMaskEmail(value){
-  const parts=value.split('@');
-  const name=parts[0]||'';
-  return (name.length<=2 ? name[0] : name.slice(0,2)) + '•••@' + (parts[1]||'');
-}
-async function otpApiRequest(endpoint,payload){
-  const response=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify(payload)});
-  let data={};
-  try{data=await response.json();}catch(_){ }
-  if(!response.ok || data.success!==true) throw new Error(data.message||'The verification service could not complete your request.');
-  return data;
+function otpMask(v){
+  return v.slice(0,2) + 'XXXXXX' + v.slice(-2);
 }
 
 async function sendOtp(isResend){
-  const emailInput=document.getElementById('otp-email');
-  const email=isResend ? OTP_EMAIL_CONFIRMED : emailInput.value.trim().toLowerCase();
-  const errEl=document.getElementById('otp-email-error');
-  const loginErr=document.getElementById('login-error');
-  if(!isResend){
-    LOGIN_ACCOUNT=checkCredentials();
-    loginErr.style.display=LOGIN_ACCOUNT?'none':'block';
-    if(LOGIN_ACCOUNT) OTP_ROLE=LOGIN_ACCOUNT.role;
-  }
-  if(!otpValidEmail(email)){
-    errEl.textContent='Enter a valid email address.';
-    errEl.style.display='block';
-    return;
-  }
-  errEl.style.display='none';
-  if(!LOGIN_ACCOUNT) return;
+  const mobileInput = document.getElementById('otp-mobile');
+  const mobile = isResend ? mobileInput.dataset.confirmed : mobileInput.value.trim();
+  const errEl = document.getElementById('otp-mobile-error');
+  const loginErr = document.getElementById('login-error');
 
-  const btn=isResend?document.getElementById('otp-resend-link'):document.getElementById('otp-send-btn');
-  const originalLabel=isResend?btn.textContent:btn.innerHTML;
-  if(isResend){btn.classList.add('disabled');btn.textContent='Sending…';}
-  else{btn.disabled=true;btn.innerHTML='<span class="btn-spinner"></span>Sending email…';}
-  try{
-    await otpApiRequest('/api/otp/send',{email});
-    OTP_EMAIL_CONFIRMED=email;
-    if(!isResend){
-      document.getElementById('otp-step-mobile').style.display='none';
-      document.getElementById('otp-step-verify').style.display='';
-    }else document.getElementById('otp-code-error').style.display='none';
-    document.getElementById('otp-sent-email').textContent=otpMaskEmail(email);
-    otpClearBoxes();
-    otpStartResendTimer();
-  }catch(error){
-    if(isResend){btn.classList.remove('disabled');btn.textContent='Resend OTP';}
-    else{btn.disabled=false;btn.innerHTML=originalLabel;}
-    errEl.textContent=error.message||'Unable to send the OTP. Please try again.';
-    errEl.style.display='block';
+  // Step 1a: User ID + password must be correct (only checked on the first send, not on resend)
+  if(!isResend){
+    LOGIN_ACCOUNT = checkCredentials();
+    loginErr.style.display = LOGIN_ACCOUNT ? 'none' : 'block';
+    if(LOGIN_ACCOUNT) OTP_ROLE = LOGIN_ACCOUNT.role;
   }
+  // Step 1b: mobile number must be a valid 10-digit Indian number
+  const mobileOk = otpValidMobile(mobile);
+  if(!mobileOk){
+    errEl.textContent = 'Enter a valid 10-digit mobile number.';
+    errEl.style.display = 'block';
+  } else {
+    errEl.style.display = 'none';
+  }
+  if(!LOGIN_ACCOUNT || !mobileOk) return;
+
+  const btn = isResend ? document.getElementById('otp-resend-link') : document.getElementById('otp-send-btn');
+  const originalLabel = isResend ? btn.textContent : btn.innerHTML;
+  if(isResend){ btn.classList.add('disabled'); btn.textContent = 'Sending…'; }
+  else { btn.disabled = true; btn.innerHTML = '<span class="btn-spinner"></span>Sending OTP…'; }
+
+  await arepDelay(900); // simulate an SMS gateway round-trip
+
+  OTP_GENERATED = SAMPLE_OTP; // fixed sample OTP for the demo build
+  mobileInput.dataset.confirmed = mobile;
+  OTP_MOBILE_MASKED = otpMask(mobile);
+
+  if(!isResend){
+    btn.disabled = false; btn.innerHTML = originalLabel;
+    document.getElementById('otp-step-mobile').style.display = 'none';
+    document.getElementById('otp-step-verify').style.display = '';
+  } else {
+    document.getElementById('otp-code-error').style.display = 'none';
+  }
+
+  document.getElementById('otp-sent-mobile').textContent = '+91 ' + OTP_MOBILE_MASKED;
+  document.getElementById('otp-demo-code').textContent = OTP_GENERATED;
+  otpClearBoxes();
+  otpStartResendTimer();
 }
 
 function otpChangeNumber(){
-  document.getElementById('otp-step-mobile').style.display='';
-  document.getElementById('otp-step-verify').style.display='none';
-  document.getElementById('otp-email-error').style.display='none';
-  document.getElementById('otp-code-error').style.display='none';
-  if(OTP_RESEND_TIMER){clearInterval(OTP_RESEND_TIMER);OTP_RESEND_TIMER=null;}
-  const link=document.getElementById('otp-resend-link');
-  if(link){link.classList.remove('disabled');link.textContent='Resend OTP';}
+  document.getElementById('otp-step-mobile').style.display = '';
+  document.getElementById('otp-step-verify').style.display = 'none';
+  document.getElementById('otp-mobile-error').style.display = 'none';
+  document.getElementById('otp-code-error').style.display = 'none';
+  if(OTP_RESEND_TIMER){ clearInterval(OTP_RESEND_TIMER); OTP_RESEND_TIMER = null; }
 }
+
 function otpStartResendTimer(){
-  let secs=30;
-  const link=document.getElementById('otp-resend-link');
+  let secs = 30;
+  const link = document.getElementById('otp-resend-link');
   link.classList.add('disabled');
-  const tick=()=>{
-    link.textContent=secs>0?('Resend OTP in '+secs+'s'):'Resend OTP';
-    if(secs<=0){link.classList.remove('disabled');clearInterval(OTP_RESEND_TIMER);OTP_RESEND_TIMER=null;return;}
+  const tick = () => {
+    link.textContent = secs > 0 ? ('Resend OTP in ' + secs + 's') : 'Resend OTP';
+    if(secs <= 0){
+      link.classList.remove('disabled');
+      clearInterval(OTP_RESEND_TIMER); OTP_RESEND_TIMER = null;
+      return;
+    }
     secs--;
   };
-  if(OTP_RESEND_TIMER)clearInterval(OTP_RESEND_TIMER);
-  tick();OTP_RESEND_TIMER=setInterval(tick,1000);
+  if(OTP_RESEND_TIMER) clearInterval(OTP_RESEND_TIMER);
+  tick();
+  OTP_RESEND_TIMER = setInterval(tick, 1000);
 }
 
+/* ---- 6-box OTP input: auto-advance, backspace-to-previous, paste support ---- */
 function otpClearBoxes(){
-  const boxes=document.querySelectorAll('#otp-boxes input');
-  boxes.forEach(b=>{b.value='';b.classList.remove('err');});
+  const boxes = document.querySelectorAll('#otp-boxes input');
+  boxes.forEach(b => { b.value=''; b.classList.remove('err'); });
   boxes[0].focus();
 }
-document.getElementById('otp-boxes').addEventListener('input',e=>{
-  const t=e.target;if(!t.matches('input'))return;
-  t.value=t.value.replace(/\D/g,'').slice(0,1);
-  document.getElementById('otp-code-error').style.display='none';t.classList.remove('err');
-  if(t.value&&t.dataset.i!=='5'){
-    const next=document.querySelector('#otp-boxes input[data-i="'+(Number(t.dataset.i)+1)+'"]');if(next)next.focus();
+document.getElementById('otp-boxes').addEventListener('input', e=>{
+  const t = e.target; if(!t.matches('input')) return;
+  t.value = t.value.replace(/\D/g,'').slice(0,1);
+  document.getElementById('otp-code-error').style.display = 'none';
+  t.classList.remove('err');
+  if(t.value && t.dataset.i !== '5'){
+    const next = document.querySelector('#otp-boxes input[data-i="' + (Number(t.dataset.i)+1) + '"]');
+    if(next) next.focus();
   }
 });
-document.getElementById('otp-boxes').addEventListener('keydown',e=>{
-  const t=e.target;if(!t.matches('input'))return;
-  if(e.key==='Backspace'&&!t.value&&t.dataset.i!=='0'){
-    const prev=document.querySelector('#otp-boxes input[data-i="'+(Number(t.dataset.i)-1)+'"]');if(prev){prev.focus();prev.value='';}
+document.getElementById('otp-boxes').addEventListener('keydown', e=>{
+  const t = e.target; if(!t.matches('input')) return;
+  if(e.key==='Backspace' && !t.value && t.dataset.i !== '0'){
+    const prev = document.querySelector('#otp-boxes input[data-i="' + (Number(t.dataset.i)-1) + '"]');
+    if(prev){ prev.focus(); prev.value=''; }
   }
 });
-document.getElementById('otp-boxes').addEventListener('paste',e=>{
-  const digits=(e.clipboardData.getData('text')||'').replace(/\D/g,'').slice(0,6);if(!digits)return;
-  e.preventDefault();const boxes=document.querySelectorAll('#otp-boxes input');
-  digits.split('').forEach((d,i)=>{if(boxes[i])boxes[i].value=d;});(boxes[digits.length-1]||boxes[5]).focus();
+document.getElementById('otp-boxes').addEventListener('paste', e=>{
+  const digits = (e.clipboardData.getData('text') || '').replace(/\D/g,'').slice(0,6);
+  if(!digits) return;
+  e.preventDefault();
+  const boxes = document.querySelectorAll('#otp-boxes input');
+  digits.split('').forEach((d,i)=>{ if(boxes[i]) boxes[i].value = d; });
+  (boxes[digits.length-1] || boxes[5]).focus();
 });
 
-async function verifyOtp(){
-  const boxes=document.querySelectorAll('#otp-boxes input');
-  const code=Array.from(boxes).map(b=>b.value).join('');
-  const errEl=document.getElementById('otp-code-error');
-  if(code.length!==6){errEl.textContent='Enter all 6 digits of the OTP.';errEl.style.display='block';return;}
-  const btn=document.getElementById('otp-verify-btn');btn.disabled=true;
-  const originalLabel=btn.innerHTML;btn.innerHTML='<span class="btn-spinner"></span>Verifying…';
-  try{
-    await otpApiRequest('/api/otp/verify',{email:OTP_EMAIL_CONFIRMED,otp:code});
-    btn.innerHTML='<span class="btn-spinner"></span>Verified!';otpShowSuccessAndEnter();
-  }catch(error){
-    btn.disabled=false;btn.innerHTML=originalLabel;
-    errEl.textContent=error.message||'Incorrect or expired OTP. Request a new code.';
-    errEl.style.display='block';boxes.forEach(b=>b.classList.add('err'));
-  }
+function otpAutofill(){
+  const boxes = document.querySelectorAll('#otp-boxes input');
+  SAMPLE_OTP.split('').forEach((d,i)=>{ if(boxes[i]){ boxes[i].value = d; boxes[i].classList.remove('err'); } });
+  document.getElementById('otp-code-error').style.display = 'none';
+  document.getElementById('otp-verify-btn').focus();
 }
-function otpShowSuccessAndEnter(){
-  const roleMeta=LOGIN_ACCOUNT;
-  document.getElementById('otp-success-role').textContent=roleMeta.sub;
-  const overlay=document.getElementById('otp-success-overlay');
-  const fill=document.getElementById('otp-success-fill');
-  fill.style.transition='none';fill.style.width='0%';overlay.classList.add('show');
-  requestAnimationFrame(()=>{fill.style.transition='width 1.3s linear';fill.style.width='100%';});
+
+async function verifyOtp(){
+  const boxes = document.querySelectorAll('#otp-boxes input');
+  const code = Array.from(boxes).map(b=>b.value).join('');
+  const errEl = document.getElementById('otp-code-error');
+
+  if(code.length < 6){
+    errEl.textContent = 'Enter all 6 digits of the OTP.';
+    errEl.style.display = 'block';
+    return;
+  }
+
+  const btn = document.getElementById('otp-verify-btn');
+  btn.disabled = true;
+  const originalLabel = btn.innerHTML;
+  btn.innerHTML = '<span class="btn-spinner"></span>Verifying…';
+  await arepDelay(700); // simulate server-side verification
+
+  if(code !== OTP_GENERATED){
+    btn.disabled = false; btn.innerHTML = originalLabel;
+    errEl.textContent = 'Incorrect OTP. Please check the code and try again.';
+    errEl.style.display = 'block';
+    boxes.forEach(b=>b.classList.add('err'));
+    return;
+  }
+
+  btn.innerHTML = '<span class="btn-spinner"></span>Verified!';
+  const mobile = document.getElementById('otp-mobile').dataset.confirmed;
+  otpShowSuccessAndEnter(mobile);
+}
+
+function otpShowSuccessAndEnter(mobile){
+  const roleMeta = LOGIN_ACCOUNT;
+
+  document.getElementById('otp-success-role').textContent = roleMeta.sub;
+  const overlay = document.getElementById('otp-success-overlay');
+  const fill = document.getElementById('otp-success-fill');
+  fill.style.transition = 'none'; fill.style.width = '0%';
+  overlay.classList.add('show');
+  requestAnimationFrame(()=>{
+    fill.style.transition = 'width 1.3s linear';
+    fill.style.width = '100%';
+  });
+
   setTimeout(()=>{
     overlay.classList.remove('show');
-    enterApp(roleMeta.role,roleMeta.jointLandId,roleMeta.avatar,roleMeta.label,roleMeta.welcome);
+    enterApp(roleMeta.role, roleMeta.jointLandId, roleMeta.avatar, roleMeta.label, roleMeta.welcome);
+    // reset the login card for next time
     resetLoginFlow();
-  },1400);
+  }, 1400);
 }
 
 /* ======================================================================
@@ -5927,11 +5979,10 @@ async function sha256(blob){const buf=await new Promise((res,rej)=>{if(blob.arra
 /* ---------- current user (derived from the app's own login) ---------- */
 let USER=null, seenId=0, knownMail=new Set();
 function setUser(role,jointLandId){
-  const acc=(typeof LOGIN_ACCOUNT!=='undefined'&&LOGIN_ACCOUNT)||(typeof LOGIN_ACCOUNTS!=='undefined'&&(LOGIN_ACCOUNTS.find(a=>a.role===role&&a.jointLandId===jointLandId)||LOGIN_ACCOUNTS.find(a=>a.role===role)))||{uid:role.toUpperCase(),label:ROLE_LABEL[role]};
+  const acc=(typeof LOGIN_ACCOUNTS!=='undefined'&&(LOGIN_ACCOUNTS.find(a=>a.role===role&&a.jointLandId===jointLandId)||LOGIN_ACCOUNTS.find(a=>a.role===role)))||{uid:role.toUpperCase(),label:ROLE_LABEL[role]};
   const nm=role==='official'?'Govt. Official '+acc.uid:String(acc.label||'').split(' · ')[0];
   USER={uid:acc.uid,role,name:nm,acc};
   seenId=(S.notifs[0]&&S.notifs[0].id)||0;
-  if(window.mailNotification)myNotifs().filter(n=>!n.readBy[acc.uid]).slice(0,5).reverse().forEach(n=>window.mailNotification(acc.uid,n));
   try{knownMail=new Set(myMail().map(m=>m.id));}catch(e){knownMail=new Set();}
 }
 const me=()=>USER?{uid:USER.uid,name:USER.name,role:USER.role}:SYS;
@@ -6088,7 +6139,6 @@ function afterChange(){
   if(S.notifs[0])seenId=Math.max(seenId,S.notifs[0].id);
   fresh.forEach(n=>{toast(n.title,n.body+(n.prop?' · '+n.prop:''),NKIND[n.type]||'',()=>openNotif(n.id),NT[n.type]);});
   if(fresh.length)ringBell();
-  if(window.mailNotification)fresh.forEach(n=>window.mailNotification(USER.uid,n));
   const newMail=myMail().filter(m=>!knownMail.has(m.id));newMail.forEach(m=>knownMail.add(m.id));if(newMail.some(m=>!m.sample))ringMail();try{gmHeadsUp(newMail.filter(m=>!m.sample));}catch(e){console.warn('PDS gmail',e);}
   const pg=($('.page.active')||{dataset:{}}).dataset.page;
   if(DETAIL_PAGES[pg])renderDetail(pg,true);
@@ -6298,7 +6348,7 @@ const okMime=m=>m==='application/pdf'||/^image\/(png|jpeg|webp|gif)$/.test(m);
 
 /* ---------- secure upload: content sniffing, size cap, safe file names, write-once sealed master ---------- */
 const EXT_MIME={pdf:'application/pdf',png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',webp:'image/webp',gif:'image/gif'};
-const safeName=n=>{n=String(n||'').split(/[\\/]/).pop().replace(/[\u0000-\u001f\u007f<>:"|?*]/g,'').replace(/[^\w.\- ()\u0080-\uFFFF]/g,'_').replace(/^\.+/,'').trim();
+const safeName=n=>{n=String(n||'').split(/[\\/]/).pop().replace(/[\u0000-\u001f\u007f<>:"|?*]/g,'').replace(/[^\w.\- ()\u0080- ]/g,'_').replace(/^\.+/,'').trim();
   if(n.length>120){const m=n.match(/(\.[A-Za-z0-9]{1,5})$/);n=n.slice(0,110)+(m?m[1]:'');}return n||'document';};
 function readHead(f){return new Promise(res=>{try{const fr=new FileReader();fr.onload=()=>res(new Uint8Array(fr.result));fr.onerror=()=>res(null);fr.readAsArrayBuffer(f.slice(0,16));}catch(e){res(null);}});}
 async function sniffMime(f){const b=await readHead(f);if(!b||b.length<8)return '';const is=(a,o)=>a.every((x,i)=>b[(o||0)+i]===x);
@@ -7208,438 +7258,282 @@ if(typeof _lo==='function')window.logout=function(){store.clear();SESSION_MOBILE
 })();
 </script>
 
-<div id="last-updated" style="font-size:12px;color:#888;text-align:center;padding:8px"></div>
+<!-- ================= LOCATION: automatic detection + manual selection ================= -->
+<style id="loc-css">
+.loc-card{margin-bottom:18px;}
+.loc-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;}
+.loc-actions{display:flex;gap:8px;flex-wrap:wrap;}
+.loc-msg{margin:12px 0 0;padding:9px 12px;border-radius:8px;font-size:12.5px;line-height:1.5;border:1px solid var(--line);}
+.loc-msg.warn{background:rgba(245,181,89,.14);border-color:rgba(245,181,89,.6);}
+.loc-manual{margin-top:12px;}
+.loc-row{display:flex;gap:8px;flex-wrap:wrap;}
+.loc-row input{flex:1;min-width:180px;padding:9px 12px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:inherit;font:inherit;font-size:13px;}
+.loc-results{display:flex;flex-direction:column;gap:6px;margin-top:8px;max-height:220px;overflow:auto;}
+.loc-opt{text-align:left;padding:8px 12px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:inherit;font:inherit;font-size:12.5px;cursor:pointer;}
+.loc-opt:hover,.loc-opt:focus-visible{border-color:var(--indigo);}
+.loc-body{display:grid;grid-template-columns:1.3fr 1fr;gap:14px;margin-top:12px;}
+.loc-body .gmap-stage{height:280px;margin:0;}
+.loc-addr{font-size:13px;line-height:1.55;margin:0 0 4px;}
+.loc-near{display:flex;flex-direction:column;gap:6px;max-height:190px;overflow:auto;}
+.loc-near .loc-opt{display:flex;justify-content:space-between;gap:10px;}
+.loc-tag{display:inline-block;margin-top:6px;font-size:11px;font-weight:700;color:var(--indigo-dim);}
+@media(max-width:760px){.loc-body{grid-template-columns:1fr;}}
+</style>
+<script id="loc-js">
+(function(){
+const DEF={lat:11.6643,lng:78.1460,label:'Salem',address:'Salem, Tamil Nadu, India',source:'default'};
+const PAGES=['dashboard'];
+const NEAR_KM=25;
+let loc={...DEF}, msg=null, manual=false, results=[], query='', busy=false, seq=0;
 
-<script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4.4.1/dist/email.min.js"></script>
-<script>
-(function () {
-  const PUBLIC_KEY  = 'RgRMjQdGZlC7-r2oR';
-  const SERVICE_ID  = 'service_dpninig';
-  const TEMPLATE_ID = 'template_f7yfu6x';
+/* Offline suggestions (approximate centre points) */
+const PLACES=[['Salem (city centre)',11.6643,78.1460],['Fairlands',11.6716,78.1348],['Attur Main Road',11.6789,78.1502],['Hasthampatti',11.6690,78.1600],
+['Five Roads',11.6564,78.1652],['Suramangalam',11.6570,78.1320],['Ammapet',11.6590,78.1840],['Shevapet',11.6700,78.1550],['Alagapuram',11.6500,78.1350],
+['Salem Junction Railway Station',11.6538,78.1430],['Salem New Bus Stand',11.6630,78.1460],['Salem Government Hospital',11.6580,78.1610],
+['Omalur Road',11.6750,78.1280],['Cherry Road',11.6650,78.1510],['Bangalore Bypass Road',11.6800,78.1200],['Yercaud foothills',11.7000,78.1800],
+['Attur',11.5940,78.6010],['Mettur',11.7870,77.8000],['Edappadi',11.5860,77.8500],['Sankari',11.4770,77.8700]];
+const gazetteer=()=>AREAS.map(a=>[a.name,a.lat,a.lng]).concat(PLACES.map(p=>[p[0]+(p[0].startsWith('Salem')?'':', Salem'),p[1],p[2]]));
 
-  // Edit these when you change the app
-  const APP_LAST_UPDATED = '2026-12-22T10:30:00+05:30';
-  const WHATS_NEW = [
-    'Email alert when you log in',
-    'Last updated time is now shown',
-    'New users can sign up',
-    'Encrypted Document Locker',
-    'Notifications are emailed to you'
-  ];
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function km(a,b){const r=Math.PI/180,dLat=(b.lat-a.lat)*r,dLng=(b.lng-a.lng)*r;
+  const h=Math.sin(dLat/2)**2+Math.cos(a.lat*r)*Math.cos(b.lat*r)*Math.sin(dLng/2)**2;return 12742*Math.asin(Math.sqrt(h));}
+const fmtKm=d=>d<1?Math.round(d*1000)+' m':d.toFixed(d<10?1:0)+' km';
+const hasPoint=()=>loc.lat!=null;
+const chosen=()=>loc.source!=='default';
+const nearestArea=()=>hasPoint()?AREAS.map(a=>({a,d:km(loc,a)})).sort((x,y)=>x.d-y.d)[0]:null;
+const activePage=()=>{const p=document.querySelector('.page.active');return p?p.dataset.page:'';};
 
-  emailjs.init({ publicKey: PUBLIC_KEY });
+async function getJSON(url){
+  const c=new AbortController(),t=setTimeout(()=>c.abort(),8000);
+  try{const r=await fetch(url,{signal:c.signal,headers:{'Accept':'application/json'}});if(!r.ok)throw new Error(r.status);return await r.json();}
+  finally{clearTimeout(t);}
+}
 
-  let userEmail = '';
+function nearbyItems(){
+  if(!hasPoint())return[];
+  const out=[],add=(list,kind,icon,fn)=>list.forEach(p=>{const a=AREAS.find(x=>x.id===p.area);if(a)out.push({p,kind,icon,fn,d:km(loc,a)});});
+  add(APARTMENTS,'Apartment','🏢','openProp');add(SHOPS,'Shop','🏬','openShop');
+  add(COMPLEXES,'Complex','🏗️','openProp');add(LAND_LAYOUTS,'Land layout','🟩','openLandLayout');
+  return out.filter(x=>x.d<=NEAR_KM).sort((a,b)=>a.d-b.d).slice(0,8);
+}
 
-  const format = d => new Date(d).toLocaleString('en-IN',
-    { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Kolkata' });
+/* ---------- card ---------- */
+function ensureCard(pageId){
+  const page=document.querySelector(`.page[data-page="${pageId}"]`);if(!page)return null;
+  let el=page.querySelector(':scope > .loc-card');if(el)return el;
+  el=document.createElement('div');el.className='card loc-card';
+  const before={dashboard:':scope > .grid',overview:':scope > #overview-satellite-stage',navigate:':scope > .findplot-wrap',areareport:':scope > #arep-sample'}[pageId];
+  page.insertBefore(el,page.querySelector(before));
+  return el;
+}
+function resultsHTML(){
+  return results.map((r,i)=>`<button type="button" class="loc-opt" data-loc="pick" data-i="${i}">${r.typed?'✏️ Use exactly as typed: ':'📍 '}${esc(r.name)}</button>`).join('');
+}
+function mapSrc(){
+  const q=hasPoint()?loc.lat+','+loc.lng:encodeURIComponent(loc.address);
+  return `https://maps.google.com/maps?q=${q}&z=15&output=embed`;
+}
+function render(){
+  const id=activePage();if(!PAGES.includes(id))return;
+  const el=ensureCard(id);if(!el)return;
+  const src={default:'Default demonstration location',gps:'Detected automatically',manual:'Selected manually',typed:'Entered manually'}[loc.source];
+  const near=nearbyItems(), na=nearestArea();
+  const nearHTML=!hasPoint()
+    ?'<p class="page-sub" style="margin:0;">Distances are not available for a typed location. Pick a suggestion or search result to see nearby properties.</p>'
+    :near.length?near.map(n=>`<button type="button" class="loc-opt" data-loc="open" data-fn="${n.fn}" data-id="${esc(n.p.id)}"><span>${n.icon} <b>${esc(n.p.name)}</b><br>${esc(n.p.addr)}</span><span style="white-space:nowrap;">${fmtKm(n.d)}</span></button>`).join('')
+    :`<p class="page-sub" style="margin:0;">No tracked properties within ${NEAR_KM} km. The nearest tracked locality is ${esc(na.a.name)} (${fmtKm(na.d)} away).</p>`;
+  /* Built once; later renders update only the parts, so the map reloads only when the location changes. */
+  if(!el.firstChild)el.innerHTML='<div class="loc-top"></div><div class="loc-body"><div class="gmap-stage"><iframe title="Map of selected location" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe></div><div class="loc-info"></div></div><p class="page-sub" style="margin:8px 0 0;font-size:11px;">Your location stays in this browser tab. To show the map and address, it is sent to Google Maps and OpenStreetMap. Property distances are approximate (locality level).</p>';
+  el.querySelector('.loc-top').innerHTML=`
+    <div class="loc-head"><h4 style="margin:0;font-size:14px;">📍 Your Location</h4>
+      <div class="loc-actions">
+        <button type="button" class="btn primary sm" data-loc="gps" ${busy?'disabled':''}>${busy?'Detecting…':'📍 Fetch My Current Location'}</button>
+        <button type="button" class="btn ghost sm" data-loc="manual" aria-expanded="${manual}">🔎 Select Location Manually</button>
+      </div></div>
+    ${msg?`<div class="loc-msg ${msg.warn?'warn':''}" role="status">${esc(msg.text)}</div>`:''}
+    ${manual?`<div class="loc-manual">
+      <div class="loc-row"><input type="search" class="loc-input" aria-label="Search for a city, area or street" placeholder="Type a city, area, street or latitude, longitude" value="${esc(query)}" autocomplete="off">
+        <button type="button" class="btn primary sm" data-loc="search">Search</button>
+        <button type="button" class="btn ghost sm" data-loc="default">Use Salem</button></div>
+      <div class="loc-results">${resultsHTML()}</div></div>`:''}`;
+  const frame=el.querySelector('iframe');
+  if(frame.getAttribute('src')!==mapSrc())frame.setAttribute('src',mapSrc());
+  el.querySelector('.loc-info').innerHTML=`
+        <p class="loc-addr"><b>${esc(loc.label)}</b><br>${esc(loc.address)}</p>
+        <p class="page-sub" style="margin:0 0 10px;font-size:11.5px;">${src}${hasPoint()?` · ${loc.lat.toFixed(5)}, ${loc.lng.toFixed(5)}`:''}${loc.accuracy?` · accurate to about ${fmtKm(loc.accuracy/1000)}`:''}</p>
+        <h4 style="margin:0 0 6px;font-size:13px;">Nearby properties</h4>
+        <div class="loc-near">${nearHTML}</div>`;
+}
 
-  function showLastUpdated(dataTime) {
-    let text = 'App last updated: ' + format(APP_LAST_UPDATED);
-    if (dataTime) text += ' | Your data last updated: ' + format(dataTime);
-    document.getElementById('last-updated').textContent = text;
+/* ---------- one selected location drives every page ---------- */
+const GATED=['dashboard','overview','navigate','areareport','apartments','houses','shops','complexes','lands','landlayout','landmapview','landvalue','jointownership','jointownershipdetail','myprops','explodedview','propdetail','shopdetail','housedetail','plotdetail'];
+const covered=()=>!chosen()||(hasPoint()&&nearestArea().d<=10);
+document.head.insertAdjacentHTML('beforeend','<style>.loc-empty{display:none;margin-bottom:16px}'+
+  'body.loc-out .loc-empty{display:block}'+
+  GATED.map(p=>{const keep=p==='dashboard'?':not(#dash-welcome):not(.page-sub):not(.loc-card):not(#pds-cdash)':p==='overview'?':not(div:nth-child(2)):not(#overview-satellite-stage):not(#overview-about-card)':'';
+    return `body.loc-out .page[data-page="${p}"]>*:not(.crumbs):not(.loc-empty)${keep}{display:none!important}`;}).join('')+
+  'body.loc-out #area-select{display:none}</style>');
+const orig=new Map();
+function swap(el,html){if(!el)return;if(!orig.has(el))orig.set(el,el.innerHTML);const v=html==null?orig.get(el):html;if(el.innerHTML!==v)el.innerHTML=v;}
+
+function apply(){
+  const out=!covered(), na=nearestArea(), own=chosen();
+  document.body.classList.toggle('loc-out',out);
+  GATED.forEach(id=>{const page=document.querySelector(`.page[data-page="${id}"]`);if(!page)return;
+    let n=page.querySelector(':scope > .loc-empty');
+    if(!n){n=document.createElement('div');n.className='card loc-empty';const c=page.querySelector(':scope > .crumbs');c?c.after(n):page.prepend(n);}
+    n.innerHTML=`<h4 style="margin:0 0 6px">No property records for ${esc(loc.label)}</h4><p class="page-sub" style="margin:0">This prototype only holds demo records for its listed localities, and none is within 10 km of the selected location. Change the location from the Dashboard.</p>`;});
+
+  const dash=document.querySelector('.page[data-page="dashboard"]'), near=own&&!out?nearbyItems():null;
+  if(dash){
+    swap(dash.querySelector(':scope > .page-sub'),own?esc(loc.address):null);
+    const count=k=>near.filter(x=>x.kind===k).length;
+    swap(dash.querySelector(':scope > .grid.cols-4'),near?[['Apartments','Apartment'],['Shops','Shop'],['Complexes','Complex'],['Land layouts','Land layout']]
+      .map(([l,k])=>`<div class="card stat"><div class="label">${l} nearby</div><div class="val">${count(k)}</div></div>`).join(''):null);
   }
+  const area=!own?AREAS[0]:(out?null:na.a);
+  const sel=document.getElementById('area-select');
+  if(sel){sel.disabled=own;if(area&&sel.options.length)sel.value=area.id;}
+  const dm=document.getElementById('dash-map');
+  if(area&&dm){dm.innerHTML=schematicMapSVG(area.id,260);const h=dm.parentElement.querySelector('h4');if(h&&h.firstChild)h.firstChild.textContent=`\n            ${area.name} — Area Snapshot\n            `;}
+}
 
-  function sendMail(subject, message) {
-    if (!userEmail) return;
-    const to = userEmail;
-    emailjs.send(SERVICE_ID, TEMPLATE_ID,
-      { to_email: to, subject: subject, message: message })
-      .then(() => console.log('Mail sent to ' + to + ': ' + subject))
-      .catch(err => console.error('Mail failed for ' + to, err.status, err.text));
+/* Overview Map: centre on the exact selected point, not the locality centre */
+const _sat=window.renderOverviewSatelliteStage;
+window.renderOverviewSatelliteStage=function(){
+  _sat.apply(this,arguments);
+  if(!chosen())return;
+  const stage=document.getElementById('overview-satellite-stage');
+  const frame=stage.querySelector('iframe');
+  if(frame)frame.src=mapSrc().replace('&z=15',(overviewMapMode==='satellite'?'&t=k':'')+'&z=16');
+  const badge=stage.querySelector('.gmap-badge-loc');if(badge)badge.textContent='📍 '+loc.label;
+  const near=nearbyItems();
+  document.getElementById('overview-about-card').innerHTML=`<h4 style="margin:0 0 6px;font-size:14px">${esc(loc.label)}</h4>
+    <p class="page-sub" style="margin:0 0 8px">${esc(loc.address)}${hasPoint()?` · ${loc.lat.toFixed(5)}, ${loc.lng.toFixed(5)}`:''}</p>
+    ${covered()?`<p class="page-sub" style="margin:0 0 8px">Nearest tracked locality: ${esc(nearestArea().a.name)}</p><div class="loc-near">${near.map(n=>`<button type="button" class="loc-opt" data-loc="open" data-fn="${n.fn}" data-id="${esc(n.p.id)}"><span>${n.icon} <b>${esc(n.p.name)}</b><br>${esc(n.p.addr)}</span><span>${fmtKm(n.d)}</span></button>`).join('')}</div>`:''}`;
+};
+
+function syncPages(){
+  apply();
+  if(activePage()==='overview')renderOverviewMap();
+  if(document.getElementById('nav-select').value)renderNavPlot();
+  if(document.getElementById('arep-area-grid').children.length)renderAreaReportCards();
+}
+function setLoc(next,message){
+  seq++;busy=false;loc=next;msg=message||null;manual=false;results=[];query='';
+  render();syncPages();
+}
+function openManual(){manual=true;render();const i=document.querySelector('.page.active .loc-input');if(i)i.focus({preventScroll:true});}
+
+/* ---------- automatic detection ---------- */
+function fail(reason){
+  busy=false;
+  const kept=chosen();if(!kept)loc={...DEF};
+  msg={warn:true,text:reason+(kept?' Your previously selected location is still shown.':' Showing Salem, the default demonstration location.')+' You can search for your location below.'};
+  openManual();
+}
+function detect(){
+  if(!('geolocation' in navigator)||window.isSecureContext===false)
+    return fail('Automatic location is not available in this browser or on this connection (it needs HTTPS or a local file).');
+  const mine=++seq;busy=true;msg={text:'Waiting for your location. If your browser asks for permission, choose Allow.'};render();
+  navigator.geolocation.getCurrentPosition(async pos=>{
+    if(mine!==seq)return;
+    const {latitude:lat,longitude:lng,accuracy}=pos.coords;
+    const near=AREAS.map(a=>({a,d:km({lat,lng},a)})).sort((x,y)=>x.d-y.d)[0];
+    const next={lat,lng,accuracy,source:'gps',label:'My current location',
+      address:near.d<=5?`Near ${near.a.name}, Tamil Nadu (approximate)`:'Street address not available'};
+    let ok=false;
+    try{const j=await getJSON(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}`);
+      if(j.display_name){next.address=j.display_name;ok=true;}}catch(e){}
+    if(mine!==seq)return;
+    setLoc(next,{text:ok?'Current location detected.':'Current location detected. The street address lookup could not be reached, so an approximate description is shown.'});
+  },err=>{
+    if(mine!==seq)return;
+    fail(err.code===1?'Location permission was denied or is blocked. You can allow it in your browser’s site settings and try again.'
+      :err.code===3?'Finding your location took too long.':'Your device could not determine its location.');
+  },{enableHighAccuracy:true,timeout:15000,maximumAge:0});
+}
+
+/* ---------- manual selection ---------- */
+function coordsFrom(q){const m=q.match(/^\s*(-?\d+(?:\.\d+)?)\s*[, ]\s*(-?\d+(?:\.\d+)?)\s*$/);
+  if(!m)return null;const lat=+m[1],lng=+m[2];return Math.abs(lat)<=90&&Math.abs(lng)<=180?{lat,lng}:null;}
+function localMatches(q){
+  const t=q.trim().toLowerCase();if(!t)return[];
+  const c=coordsFrom(q);if(c)return[{name:`Coordinates ${c.lat}, ${c.lng}`,...c}];
+  const list=gazetteer().filter(g=>g[0].toLowerCase().includes(t)).slice(0,6).map(g=>({name:g[0],lat:g[1],lng:g[2]}));
+  return list.concat({name:q.trim(),typed:true});
+}
+function showResults(){const box=document.querySelector('.page.active .loc-results');if(box)box.innerHTML=resultsHTML();}
+async function search(){
+  const q=query.trim();if(!q)return;
+  results=localMatches(q);showResults();
+  if(coordsFrom(q))return;
+  const mine=++seq;busy=false;
+  let online=[],failed=false;
+  try{const j=await getJSON(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&viewbox=77.7,11.9,78.5,11.4&q=${encodeURIComponent(q)}`);
+    online=j.map(r=>({name:r.display_name,lat:+r.lat,lng:+r.lon}));}catch(e){failed=true;}
+  if(mine!==seq||q!==query.trim())return;
+  const local=localMatches(q), typed=local.pop();
+  results=online.concat(local,typed);
+  msg=failed?{warn:true,text:'Online search could not be reached. Pick a suggestion, or use the text exactly as typed.'}
+    :!online.length?{warn:true,text:'No online match found. Check the spelling, pick a suggestion, or use the text as typed.'}
+    :{text:'Select the correct location from the list.'};
+  render();const i=document.querySelector('.page.active .loc-input');if(i)i.focus({preventScroll:true});
+}
+function pick(r){
+  if(!r)return;
+  if(r.typed)setLoc({lat:null,lng:null,source:'typed',label:r.name,address:r.name},{text:'Showing the location you entered.'});
+  else setLoc({lat:r.lat,lng:r.lng,source:'manual',label:r.name.split(',')[0],address:r.name},{text:'Location updated.'});
+}
+
+/* ---------- events ---------- */
+document.addEventListener('click',e=>{
+  const b=e.target.closest('[data-loc]');if(!b)return;
+  const a=b.dataset.loc;
+  if(a==='gps')detect();
+  else if(a==='manual'){seq++;busy=false;msg=null;if(manual){manual=false;render();}else openManual();}
+  else if(a==='search')search();
+  else if(a==='pick')pick(results[+b.dataset.i]);
+  else if(a==='default')setLoc({...DEF},{text:'Showing Salem, the default demonstration location.'});
+  else if(a==='open')({openProp,openShop,openLandLayout})[b.dataset.fn](b.dataset.id);
+});
+document.addEventListener('input',e=>{if(e.target.classList.contains('loc-input')){query=e.target.value;results=localMatches(query);showResults();}});
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.classList.contains('loc-input')){e.preventDefault();search();}});
+
+/* ---------- wrap existing functions (never replace their behaviour) ---------- */
+const _show=window.showPage;
+window.showPage=function(id){const r=_show.apply(this,arguments);apply();if(id==='overview')renderOverviewMap();render();return r;};
+const _enter=window.enterApp;
+window.enterApp=function(){seq++;loc={...DEF};msg=null;manual=false;busy=false;results=[];query='';orig.forEach((v,el)=>el.innerHTML=v);orig.clear();const r=_enter.apply(this,arguments);apply();render();return r;};
+const _nav=window.renderNavPlot;
+window.renderNavPlot=function(){
+  _nav.apply(this,arguments);
+  const label=document.getElementById('nav-time').nextElementSibling, dl=document.getElementById('nav-distance').nextElementSibling;
+  label.textContent='Est. walk time';dl.textContent='Distance to plot';
+  if(!chosen()||!hasPoint())return;
+  const [kind,key]=document.getElementById('nav-select').value.split(':');
+  const areaId=kind==='land'?LAND_LAYOUTS[0].area:APARTMENTS.find(p=>p.id===key).area;
+  const d=km(loc,AREAS.find(a=>a.id===areaId)), walk=d<=3, min=Math.max(1,Math.round(d/(walk?4.8:25)*60));
+  document.getElementById('nav-distance').textContent=fmtKm(d);
+  document.getElementById('nav-time').textContent=min<60?min+' min':Math.floor(min/60)+' h '+(min%60)+' min';
+  label.textContent=walk?'Est. walk time':'Est. drive time';dl.textContent='Straight-line distance';
+};
+const _dir=window.getDirectionsTo;
+window.getDirectionsTo=function(lat,lng){
+  if(loc.source==='manual'||loc.source==='typed'){
+    const o=hasPoint()?loc.lat+','+loc.lng:encodeURIComponent(loc.address);
+    window.open(`https://www.google.com/maps/dir/?api=1&origin=${o}&destination=${lat},${lng}&travelmode=driving`,'_blank');return;
   }
-
-  // Call this after a change is saved
-  window.notifyUser = function (action, details) {
-    const now = new Date().toISOString();
-    try { localStorage.setItem('updated:' + userEmail, now); } catch (e) {}
-    showLastUpdated(now);
-    sendMail('ULPIN: ' + action,
-      action + '\n' + (details || '') + '\nTime: ' + format(now));
-  };
-
-  // Emails each bell notification once. Sends are spaced out for EmailJS's rate limit.
-  let queue = Promise.resolve();
-  window.mailNotification = function (uid, n) {
-    const to = userEmail;
-    if (!to) return;
-    const key = 'mailed:' + uid + ':' + to + ':' + n.id + ':' + n.at;
-    try { if (localStorage.getItem(key)) return; localStorage.setItem(key, '1'); } catch (e) {}
-    queue = queue.then(() => emailjs.send(SERVICE_ID, TEMPLATE_ID,
-      { to_email: to, subject: 'ULPIN: ' + n.title,
-        message: n.title + '\n' + n.body + (n.prop ? '\nProperty: ' + n.prop : '') + '\nTime: ' + format(n.at) }))
-      .then(() => console.log('Notification mailed to ' + to),
-            err => { console.error('Notification mail failed', err.status, err.text);
-              try { localStorage.removeItem(key); } catch (e) {} })
-      .then(() => new Promise(done => setTimeout(done, 1100)));
-  };
-
-  // Runs only after your server has accepted the OTP
-  const originalSuccess = window.otpShowSuccessAndEnter;
-  window.otpShowSuccessAndEnter = function () {
-    userEmail = OTP_EMAIL_CONFIRMED;   // the address the OTP was sent to
-    const result = originalSuccess.apply(this, arguments);
-
-    let last = null;
-    try { last = localStorage.getItem('updated:' + userEmail); } catch (e) {}
-    showLastUpdated(last);
-    sendMail('ULPIN: Login successful',
-      userEmail + ' has logged in on ' + format(new Date()) +
-      '\n\nYour data last updated: ' + (last ? format(last) : 'No changes yet') +
-      '\nApp last updated: ' + format(APP_LAST_UPDATED) +
-      "\n\nWhat's new:\n- " + WHATS_NEW.join('\n- ') +
-      '\n\nIf this was not you, please contact the ULPIN team.');
-    return result;
-  };
-
-  showLastUpdated();
+  return _dir.apply(this,arguments);
+};
+const _cards=window.renderAreaReportCards;
+window.renderAreaReportCards=function(){
+  _cards.apply(this,arguments);
+  const na=nearestArea();if(!chosen()||!na||na.d>10)return;
+  const card=document.getElementById('arep-area-grid').children[AREAS.indexOf(na.a)];
+  if(card)card.insertAdjacentHTML('beforeend','<span class="loc-tag">📍 Nearest to your location</span>');
+};
 })();
 </script>
-
-<script id="signup-js">
-/* Sign up (new users) and Log in (existing users). Accounts are saved in this browser only. */
-(function () {
-  const KEY = 'ulpin-users';
-  const USERNAME = /^[A-Za-z0-9]+$/;
-  const BANNED = /[{}\[\];:'",<.>\/?!#$%^&*()]/;
-  const $ = id => document.getElementById(id);
-  let mode = 'login', pending = null, account = null;
-
-  const users = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; } };
-  const hash = async s => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s))),
-    b => b.toString(16).padStart(2, '0')).join('');
-
-  const tabs = document.createElement('div');
-  tabs.className = 'role-toggle';
-  tabs.innerHTML = '<button type="button" class="active" data-mode="login">Log in</button><button type="button" data-mode="signup">Sign up</button>';
-  $('login-role-toggle').before(tabs);
-
-  const confirmBox = document.createElement('div');
-  confirmBox.className = 'field';
-  confirmBox.innerHTML = '<label>Confirm Password</label><input id="password2" type="password" autocomplete="new-password">';
-  confirmBox.style.display = 'none';
-  $('password').closest('.field').after(confirmBox);
-  $('userid').closest('.field').querySelector('label').textContent = 'Username';
-
-  function setMode(m) {
-    mode = m;
-    const signup = m === 'signup';
-    tabs.querySelectorAll('button').forEach(b => b.classList.toggle('active', b.dataset.mode === m));
-    $('login-role-toggle').style.display = signup ? 'none' : '';
-    document.querySelector('.demo-box').style.display = signup ? 'none' : '';
-    confirmBox.style.display = signup ? '' : 'none';
-    document.querySelector('.login-card h1').textContent = signup ? 'Create your account' : 'Sign in to your account';
-    ['userid', 'password', 'password2', 'otp-email'].forEach(id => $(id).value = '');
-    $('login-error').style.display = 'none';
-  }
-  tabs.addEventListener('click', e => { if (e.target.dataset.mode) setMode(e.target.dataset.mode); });
-
-  function fail(text) {
-    $('login-error').textContent = text;
-    $('login-error').style.display = 'block';
-  }
-
-  const demoCheck = window.checkCredentials;
-  window.checkCredentials = () => pending;
-
-  const originalSend = window.sendOtp;
-  window.sendOtp = async function (isResend) {
-    if (isResend) return originalSend(true);
-    pending = null; account = null;
-    const name = $('userid').value.trim(), pwd = $('password').value.trim();
-    const email = $('otp-email').value.trim().toLowerCase();
-    const key = name.toLowerCase();
-    const saved = users()[key];
-    const demo = demoCheck();
-
-    if (!USERNAME.test(name)) return fail('Username can use only letters and numbers, with no spaces.');
-    if (mode === 'login' && demo) {
-      pending = demo;
-    } else {
-      if (BANNED.test(pwd)) return fail('Password cannot contain { } [ ] ; : \' " , < . > / ? ! # $ % ^ & * ( )');
-      if (mode === 'signup') {
-        if (saved || /^(go12345|own100512|ownjt4412)$/.test(key)) return fail('That username is taken. Choose another, or use Log in.');
-        if (pwd.length < 6) return fail('Password must be at least 6 characters.');
-        if (pwd !== $('password2').value.trim()) return fail('The two passwords do not match.');
-      }
-      const digest = await hash(key + ':' + pwd);
-      if (mode === 'login') {
-        if (!saved || saved.hash !== digest) return fail('Wrong username or password. New here? Use Sign up.');
-        if (saved.email !== email) return fail('Use the email address you signed up with.');
-      } else {
-        account = { key: key, data: { name: name, email: email, hash: digest } };
-      }
-      pending = { uid: name, role: 'joint', jointLandId: null, avatar: name.slice(0, 2).toUpperCase(),
-        label: name, welcome: 'Welcome, ' + name, sub: 'Signing you in…' };
-    }
-    return originalSend(false);
-  };
-
-  const originalSuccess = window.otpShowSuccessAndEnter;
-  window.otpShowSuccessAndEnter = function () {
-    if (account) {
-      try {
-        const all = users();
-        all[account.key] = account.data;
-        localStorage.setItem(KEY, JSON.stringify(all));
-      } catch (e) {}
-      account = null;
-    }
-    return originalSuccess.apply(this, arguments);
-  };
-
-  setMode('login');
-})();
-</script>
-
-<script id="locker-js">
-/* Document Locker: files are encrypted (AES-256-GCM) before being saved in this browser. */
-(function () {
-  const MAX = 10 * 1024 * 1024;
-  const enc = new TextEncoder(), dec = new TextDecoder();
-  let key = null, user = '';
-
-  const style = document.createElement('style');
-  style.textContent = `
-    #lk-open{position:fixed;left:20px;bottom:20px;z-index:900;display:none;padding:11px 17px;border:1px solid #263b55;border-radius:10px;background:#18324f;color:#fff;font-weight:650;letter-spacing:.1px;box-shadow:0 5px 18px rgba(15,35,60,.18);cursor:pointer}
-    #app.show ~ #lk-open{display:block}
-    #lk{width:min(760px,94vw);max-height:88vh;overflow:auto;border:1px solid #d8e0e9;border-radius:16px;padding:26px;color:#243449;background:#fff;box-shadow:0 24px 70px rgba(15,35,60,.24)}
-    #lk::backdrop{background:rgba(12,25,42,.55);backdrop-filter:blur(3px)}
-    #lk h3{font-size:23px;font-weight:750;letter-spacing:-.4px;color:#1d3048;margin:2px 0 5px}
-    #lk .lk-subtitle{font-size:13px;color:#718096;margin:0 0 20px}
-    #lk .lk-head{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;margin-bottom:18px}
-    #lk #lk-close{margin:0;background:#fff;border:1px solid #d9e1ea;color:#42546a;padding:8px 13px}
-    #lk input[type=password]{display:block;width:100%;padding:11px 12px;margin:8px 0;border:1px solid #d9e1ea;border-radius:8px;background:#fbfcfe;color:#243449}
-    #lk button,#lk .lk-pick{padding:9px 13px;margin:4px 6px 4px 0;border:1px solid #d9e1ea;border-radius:8px;background:#f7f9fc;color:#31445b;font-size:13px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px}
-    #lk button:hover,#lk .lk-pick:hover{background:#eef3f8;border-color:#bdcbd9}
-    #lk #lk-go,#lk #lk-lockbtn{background:#183b5b;border-color:#183b5b;color:#fff}
-    #lk #lk-go:hover,#lk #lk-lockbtn:hover{background:#244e73}
-    #lk #lk-erase{color:#9b3d3d;background:#fff;border-color:#ead6d6}
-    #lk .lk-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:15px;background:#f7f9fc;border:1px solid #e3e9f0;border-radius:11px;margin:16px 0}
-    #lk .lk-toolbar .lk-pick{margin:0;background:#fff}
-    #lk .lk-toolbar #lk-lockbtn{margin:0}
-    #lk .lk-section-label{font-size:11px;font-weight:750;letter-spacing:.8px;text-transform:uppercase;color:#7b8999;margin:22px 0 8px}
-    #lk .lk-row{display:flex;align-items:center;gap:8px;border:1px solid #e3e9f0;border-radius:10px;padding:12px;margin:8px 0;background:#fff}
-    #lk .lk-file-info{flex:1;min-width:0;display:flex;align-items:center;gap:11px}
-    #lk .lk-file-icon{width:38px;height:42px;flex:none;display:grid;place-items:center;border:1px solid #e1e7ee;border-radius:7px;background:#f5f8fb;color:#47617d;font-size:18px}
-    #lk .lk-file-name{font-size:13px;font-weight:650;color:#2d4057;overflow-wrap:anywhere}
-    #lk .lk-file-meta{font-size:11px;color:#8996a5;margin-top:3px}
-    #lk .lk-row .lk-action{margin:0;padding:8px 12px;background:#fff}
-    #lk .lk-row .lk-action.open{background:#edf4fa;border-color:#d4e2ef;color:#234d70}
-    #lk-msg{color:#a94442;font-size:12.5px;min-height:18px;margin-top:10px}
-    @media(max-width:560px){#lk{padding:18px}#lk .lk-row{flex-wrap:wrap}#lk .lk-file-info{flex-basis:100%}#lk .lk-row .lk-action{flex:1}}`;
-  document.head.appendChild(style);
-
-  document.getElementById('app').insertAdjacentHTML('afterend', `
-    <button type="button" id="lk-open">🔒 My Locker</button>
-    <dialog id="lk">
-      <div class="lk-head">
-        <div><h3>Document Locker</h3><p class="lk-subtitle">Secure storage for your personal documents</p></div>
-        <button type="button" id="lk-close">Close</button>
-      </div>
-      <form id="lk-lock">
-        <p id="lk-help" style="font-size:13px"></p>
-        <input id="lk-pass" type="password" placeholder="Locker passphrase" autocomplete="off">
-        <input id="lk-pass2" type="password" placeholder="Type it again" autocomplete="off">
-        <button type="submit" id="lk-go"></button>
-        <button type="button" id="lk-erase">Erase locker</button>
-      </form>
-      <div id="lk-files">
-        <div class="lk-toolbar">
-          <label class="lk-pick">📷 Scan with camera<input type="file" accept="image/*" capture="environment" hidden></label>
-          <label class="lk-pick">＋ Upload document<input type="file" accept="image/*,.pdf,.doc,.docx" multiple hidden></label>
-          <button type="button" id="lk-lockbtn">🔒 Lock locker</button>
-        </div>
-        <div class="lk-section-label">Saved documents</div>
-        <div id="lk-list"></div>
-      </div>
-      <div id="lk-msg"></div>
-    </dialog>`);
-
-  const $ = id => document.getElementById(id);
-  const say = text => { $('lk-msg').textContent = text || ''; };
-
-  const db = new Promise((ok, no) => {
-    const r = indexedDB.open('ulpin-locker', 1);
-    r.onupgradeneeded = () => {
-      r.result.createObjectStore('vaults');
-      r.result.createObjectStore('files', { autoIncrement: true }).createIndex('user', 'user');
-    };
-    r.onsuccess = () => ok(r.result);
-    r.onerror = () => no(r.error);
-  });
-  async function run(store, mode, fn) {
-    const d = await db;
-    return new Promise((ok, no) => {
-      const t = d.transaction(store, mode), req = fn(t.objectStore(store));
-      t.oncomplete = () => ok(req.result);
-      t.onerror = t.onabort = () => no(t.error);
-    });
-  }
-
-  async function derive(pass, salt) {
-    const base = await crypto.subtle.importKey('raw', enc.encode(pass), 'PBKDF2', false, ['deriveKey']);
-    return crypto.subtle.deriveKey({ name: 'PBKDF2', salt: salt, iterations: 600000, hash: 'SHA-256' },
-      base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
-  }
-  async function seal(k, bytes) {
-    const iv = crypto.getRandomValues(new Uint8Array(12));
-    return { iv: iv, data: await crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv }, k, bytes) };
-  }
-  const unseal = (k, box) => crypto.subtle.decrypt({ name: 'AES-GCM', iv: box.iv }, k, box.data);
-
-  async function showLock() {
-    key = null;
-    $('lk-list').textContent = '';
-    const vault = await run('vaults', 'readonly', s => s.get(user));
-    $('lk-files').style.display = 'none';
-    $('lk-lock').style.display = '';
-    $('lk-pass').value = $('lk-pass2').value = '';
-    $('lk-pass2').style.display = vault ? 'none' : '';
-    $('lk-erase').style.display = vault ? '' : 'none';
-    $('lk-go').textContent = vault ? 'Unlock' : 'Create locker';
-    $('lk-help').textContent = vault ? 'Enter your locker passphrase.'
-      : 'Create a passphrase of at least 8 characters. If you forget it, your files cannot be recovered.';
-  }
-
-  async function showFiles() {
-    $('lk-lock').style.display = 'none';
-    $('lk-files').style.display = '';
-    const d = await db, rows = [];
-    await new Promise((ok, no) => {
-      const req = d.transaction('files').objectStore('files').index('user').openCursor(IDBKeyRange.only(user));
-      req.onsuccess = () => { const c = req.result; if (!c) return ok(); rows.push([c.primaryKey, c.value]); c.continue(); };
-      req.onerror = () => no(req.error);
-    });
-    const list = document.createDocumentFragment();
-    for (const [id, rec] of rows) {
-      const meta = JSON.parse(dec.decode(await unseal(key, rec.meta)));
-      const row = document.createElement('div');
-      row.className = 'lk-row';
-      const info = document.createElement('div');
-      info.className = 'lk-file-info';
-      const fileIcon = document.createElement('div');
-      fileIcon.className = 'lk-file-icon';
-      fileIcon.textContent = meta.type === 'application/pdf' ? 'PDF' : (meta.type && meta.type.startsWith('image/') ? 'IMG' : 'DOC');
-      const details = document.createElement('div');
-      details.style.minWidth = '0';
-      const name = document.createElement('div');
-      name.className = 'lk-file-name';
-      name.textContent = meta.name;
-      const fileMeta = document.createElement('div');
-      fileMeta.className = 'lk-file-meta';
-      fileMeta.textContent = Math.ceil(meta.size / 1024) + ' KB';
-      details.append(name, fileMeta);
-      info.append(fileIcon, details);
-
-      const open = document.createElement('button');
-      open.className = 'lk-action open';
-      open.textContent = 'Open';
-      open.onclick = async () => {
-        try {
-          const blob = new Blob([await unseal(key, rec.file)], { type: meta.type || 'application/octet-stream' });
-          const url = URL.createObjectURL(blob);
-          const tab = window.open(url, '_blank', 'noopener');
-          if (!tab) { URL.revokeObjectURL(url); say('Allow pop-ups to open this document, or use Download.'); return; }
-          setTimeout(() => URL.revokeObjectURL(url), 60000);
-        } catch (err) { say('Could not open this document. Please download it instead.'); }
-      };
-      const get = document.createElement('button');
-      get.className = 'lk-action';
-      get.textContent = 'Download';
-      get.onclick = async () => {
-        const url = URL.createObjectURL(new Blob([await unseal(key, rec.file)], { type: meta.type }));
-        const a = document.createElement('a');
-        a.href = url; a.download = meta.name; a.click();
-        setTimeout(() => URL.revokeObjectURL(url), 1000);
-      };
-      const del = document.createElement('button');
-      del.className = 'lk-action';
-      del.textContent = 'Delete';
-      del.onclick = async () => {
-        if (!confirm('Delete ' + meta.name + '?')) return;
-        await run('files', 'readwrite', s => s.delete(id));
-        showFiles();
-      };
-      row.append(info, open, get, del);
-      list.append(row);
-    }
-    $('lk-list').replaceChildren(list);
-    if (!rows.length) $('lk-list').textContent = 'No documents yet.';
-  }
-
-  $('lk-lock').onsubmit = async e => {
-    e.preventDefault();
-    say('');
-    const pass = $('lk-pass').value;
-    const vault = await run('vaults', 'readonly', s => s.get(user));
-    $('lk-go').disabled = true;
-    try {
-      if (vault) {
-        const k = await derive(pass, vault.salt);
-        try { await unseal(k, vault.check); } catch (x) { return say('Wrong passphrase.'); }
-        key = k;
-      } else {
-        if (pass.length < 8) return say('Use at least 8 characters.');
-        if (pass !== $('lk-pass2').value) return say('The passphrases do not match.');
-        const salt = crypto.getRandomValues(new Uint8Array(16));
-        const k = await derive(pass, salt);
-        const check = await seal(k, enc.encode('ok'));
-        await run('vaults', 'readwrite', s => s.put({ salt: salt, check: check }, user));
-        key = k;
-      }
-      await showFiles();
-    } finally { $('lk-go').disabled = false; }
-  };
-
-  $('lk-files').addEventListener('change', async e => {
-    const input = e.target;
-    say('');
-    for (const f of input.files) {
-      if (f.size > MAX) { say(f.name + ' is larger than 10 MB.'); continue; }
-      try {
-        const k = key, owner = user;
-        if (!k) return;
-        const rec = { user: owner,
-          meta: await seal(k, enc.encode(JSON.stringify({ name: f.name, type: f.type, size: f.size }))),
-          file: await seal(k, await f.arrayBuffer()) };
-        await run('files', 'readwrite', s => s.add(rec));
-        if (window.notifyUser) window.notifyUser('Document saved to your locker', 'Document name: ' + f.name + '\nFile size: ' + Math.ceil(f.size / 1024) + ' KB');
-      } catch (x) { say('Could not save ' + f.name + '. Browser storage may be full.'); }
-    }
-    input.value = '';
-    if (key) showFiles();
-  });
-
-  $('lk-erase').onclick = async () => {
-    if (!confirm('Erase the locker and ALL documents in it? This cannot be undone.')) return;
-    const d = await db;
-    const t = d.transaction(['vaults', 'files'], 'readwrite');
-    t.objectStore('vaults').delete(user);
-    const req = t.objectStore('files').index('user').openCursor(IDBKeyRange.only(user));
-    req.onsuccess = () => { const c = req.result; if (c) { c.delete(); c.continue(); } };
-    t.oncomplete = showLock;
-  };
-
-  $('lk-open').onclick = () => { say(''); $('lk').showModal(); if (key) showFiles(); else showLock(); };
-  $('lk-close').onclick = () => $('lk').close();
-  $('lk-lockbtn').onclick = showLock;
-
-  const enter = window.enterApp;
-  window.enterApp = function () {
-    key = null;
-    user = String(LOGIN_ACCOUNT.uid).toLowerCase();
-    return enter.apply(this, arguments);
-  };
-  const out = window.logout;
-  window.logout = function () {
-    key = null;
-    $('lk-list').textContent = '';
-    $('lk').close();
-    return out.apply(this, arguments);
-  };
-})();
-</script>
-
 </body>
 </html>
