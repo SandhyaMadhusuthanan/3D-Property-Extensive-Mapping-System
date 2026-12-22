@@ -773,6 +773,56 @@ html body .gm-card.read .gm-from,html body .gm-card.read .gm-sub{font-weight:400
 .gm-thread .gm-rep small{display:block;color:var(--ink-dim);font-size:11.5px;margin-bottom:4px}
 .gm-modal .gm-acts{margin-top:16px}
 </style>
+
+<style id="ulpin-premium-architectural-viewer">
+  #modal3d.ulpin-arch-overlay{z-index:1200;padding:clamp(10px,2.2vw,30px);background:rgba(8,15,27,.76);backdrop-filter:blur(12px);}
+  #modal3d .ulpin-arch-modal{width:min(1240px,96vw);max-width:1240px;max-height:94vh;overflow:auto;padding:0;border:1px solid rgba(157,177,205,.2);border-radius:20px;background:#111b2a;color:#e8eef7;box-shadow:0 32px 100px rgba(0,0,0,.48);}
+  #modal3d .ulpin-arch-header{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:22px 28px 18px;border-bottom:1px solid rgba(169,188,213,.13);}
+  #modal3d .ulpin-arch-eyebrow{display:flex;align-items:center;gap:8px;color:#91a6c1;font-size:10px;font-weight:800;letter-spacing:1.35px;}
+  #modal3d .ulpin-live-dot,#modal3d .ulpin-view-dot{width:7px;height:7px;border-radius:50%;background:#54c6a2;box-shadow:0 0 0 4px rgba(84,198,162,.12);display:inline-block;}
+  #modal3d .ulpin-arch-sep{color:#50627b;margin:0 2px;}
+  #modal3d .ulpin-arch-heading h2{font-size:clamp(19px,2vw,25px);line-height:1.2;letter-spacing:-.55px;color:#f3f6fb;margin:8px 0 5px;font-weight:750;}
+  #modal3d .ulpin-arch-heading p{margin:0;color:#91a1b7;font-size:12px;}
+  #modal3d .ulpin-arch-close{flex:none;width:40px;height:40px;border:1px solid rgba(173,191,214,.18);border-radius:12px;background:#1b293b;color:#dce6f2;font-size:25px;line-height:1;cursor:pointer;transition:.2s;}
+  #modal3d .ulpin-arch-close:hover{background:#2a3b51;color:#fff;}
+  #modal3d .ulpin-arch-disclaimer{display:flex;gap:10px;align-items:center;margin:16px 28px 0;padding:10px 13px;border:1px solid rgba(117,151,194,.16);border-radius:10px;background:rgba(84,117,157,.09);color:#a9bad0;font-size:11px;line-height:1.5;}
+  #modal3d .ulpin-info-mark{flex:none;width:17px;height:17px;display:grid;place-items:center;border:1px solid #7795b8;border-radius:50%;font-size:10px;font-weight:800;color:#b9cee8;}
+  #modal3d .ulpin-arch-workspace{display:grid;grid-template-columns:minmax(0,1fr) 258px;gap:14px;padding:16px 28px 20px;align-items:stretch;}
+  #modal3d .ulpin-arch-viewport{position:relative;min-width:0;height:clamp(390px,55vh,570px);overflow:hidden;border:1px solid rgba(180,198,220,.18);border-radius:15px;background:radial-gradient(ellipse at 50% 38%,#f4f6f7 0%,#dce4eb 48%,#aab9c8 100%);isolation:isolate;}
+  #modal3d .ulpin-arch-viewport::before{content:"";position:absolute;inset:0;z-index:0;pointer-events:none;background:linear-gradient(115deg,rgba(255,255,255,.26),transparent 36%,rgba(29,50,73,.08));}
+  #modal3d .ulpin-arch-viewport-top{position:absolute;z-index:3;top:15px;left:17px;right:17px;display:flex;align-items:center;justify-content:space-between;pointer-events:none;}
+  #modal3d .ulpin-viewport-label{display:flex;align-items:center;gap:8px;color:#33475d;font-size:10px;font-weight:850;letter-spacing:1px;}
+  #modal3d .ulpin-viewport-hint{color:#607287;font-size:9px;font-weight:750;letter-spacing:.7px;}
+  #modal3d .three-d-host{position:absolute;inset:0;width:100%;height:100%;min-height:0;border-radius:0;background:transparent;overflow:hidden;}
+  #modal3d .three-d-host canvas{width:100%!important;height:100%!important;}
+  #modal3d .three-d-host .fast3d-badge{display:none;}
+  #modal3d .ulpin-arch-toolbar{position:absolute;z-index:4;left:50%;bottom:42px;transform:translateX(-50%);display:flex;align-items:center;gap:5px;padding:6px;border:1px solid rgba(26,43,61,.13);border-radius:12px;background:rgba(249,251,253,.88);box-shadow:0 8px 28px rgba(24,42,61,.14);backdrop-filter:blur(12px);white-space:nowrap;}
+  #modal3d .ulpin-tool-btn{display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:34px;padding:0 12px;border:0;border-radius:8px;background:transparent;color:#33475c;font-size:11px;font-weight:750;cursor:pointer;}
+  #modal3d .ulpin-tool-btn:hover{background:#e7edf3;color:#14283e;}
+  #modal3d .ulpin-tool-primary{background:#20344b;color:#fff;}
+  #modal3d .ulpin-tool-primary:hover{background:#304b68;color:#fff;}
+  #modal3d .ulpin-tool-divider{height:20px;width:1px;background:#d2dbe4;margin:0 3px;}
+  #modal3d .ulpin-arch-viewport-footer{position:absolute;z-index:3;left:17px;right:17px;bottom:15px;display:flex;justify-content:space-between;color:#53677d;font-size:8px;font-weight:800;letter-spacing:1px;pointer-events:none;}
+  #modal3d .ulpin-arch-details{padding:17px 16px;border:1px solid rgba(163,184,210,.14);border-radius:14px;background:linear-gradient(155deg,#1b2a3d,#152235);}
+  #modal3d .ulpin-details-heading{display:flex;justify-content:space-between;align-items:center;margin-bottom:18px;color:#9eb0c6;font-size:10px;font-weight:850;letter-spacing:1.1px;}
+  #modal3d .ulpin-details-icon{width:27px;height:27px;display:grid;place-items:center;border-radius:8px;background:rgba(125,164,210,.12);color:#a9c8ed;font-size:17px;}
+  #modal3d .ulpin-detail-primary{padding:15px 14px;border:1px solid rgba(133,167,205,.17);border-radius:11px;background:rgba(8,18,31,.22);}
+  #modal3d .ulpin-detail-label{display:block;color:#8195ae;font-size:9px;font-weight:850;letter-spacing:1px;margin-bottom:8px;}
+  #modal3d .ulpin-detail-primary strong{display:block;color:#f4f7fb;font-size:22px;line-height:1.2;overflow-wrap:anywhere;}
+  #modal3d .ulpin-detail-primary small{display:block;margin-top:7px;color:#8295ad;font-size:10px;}
+  #modal3d .ulpin-detail-grid{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:9px;}
+  #modal3d .ulpin-detail-cell{min-height:82px;padding:13px 11px;border:1px solid rgba(133,167,205,.14);border-radius:10px;background:rgba(8,18,31,.18);}
+  #modal3d .ulpin-detail-cell strong{display:block;color:#edf3fa;font-size:18px;line-height:1.25;overflow-wrap:anywhere;}
+  #modal3d .ulpin-detail-wide{grid-column:1/-1;min-height:70px;}
+  #modal3d .ulpin-detail-footnote{display:flex;gap:8px;margin-top:14px;padding-top:13px;border-top:1px solid rgba(151,174,202,.13);color:#8ea2bb;font-size:10px;line-height:1.5;}
+  #modal3d .ulpin-detail-footnote p{margin:0;}
+  #modal3d .ulpin-arch-footer{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:13px 28px;border-top:1px solid rgba(169,188,213,.13);color:#8093ac;font-size:9px;font-weight:750;letter-spacing:.8px;}
+  #modal3d .ulpin-arch-footer b{color:#cbd8e8;}
+  #modal3d .ulpin-arch-footer button{border:0;background:transparent;color:#b6c8de;font-size:11px;font-weight:750;cursor:pointer;}
+  #modal3d .ulpin-arch-footer button span{margin-left:5px;color:#78a9df;}
+  @media(max-width:850px){#modal3d .ulpin-arch-workspace{grid-template-columns:1fr;}#modal3d .ulpin-arch-details{display:grid;grid-template-columns:1fr 1fr;gap:10px;}#modal3d .ulpin-details-heading,#modal3d .ulpin-detail-footnote{grid-column:1/-1;margin:0;}#modal3d .ulpin-detail-primary{min-width:0;}#modal3d .ulpin-detail-grid{margin:0;}#modal3d .ulpin-arch-viewport{height:clamp(340px,48vh,500px);}}
+  @media(max-width:575px){#modal3d.ulpin-arch-overlay{padding:0;}#modal3d .ulpin-arch-modal{width:100%;max-width:none;height:100%;max-height:100%;border-radius:0;}#modal3d .ulpin-arch-header{padding:17px 16px 14px;}#modal3d .ulpin-arch-disclaimer{margin:12px 14px 0;}#modal3d .ulpin-arch-workspace{padding:12px 14px 15px;gap:10px;}#modal3d .ulpin-arch-viewport{height:390px;min-height:390px;}#modal3d .ulpin-viewport-hint{display:none;}#modal3d .ulpin-arch-toolbar{bottom:38px;gap:2px;}#modal3d .ulpin-tool-btn{padding:0 9px;}#modal3d .ulpin-arch-details{grid-template-columns:1fr 1fr;padding:12px;}#modal3d .ulpin-detail-primary{grid-column:1/-1;}#modal3d .ulpin-arch-footer{padding:12px 16px;}}
+</style>
 </head>
 <body>
 
@@ -1357,30 +1407,47 @@ html body .gm-card.read .gm-from,html body .gm-card.read .gm-sub{font-weight:400
   </div>
 </div>
 
-<!-- 3D MODAL -->
-<div class="modal-overlay" id="modal3d">
-  <div class="modal-box">
-    <button class="close" onclick="close3DModal()">✕</button>
-    <h3 style="margin:0 0 4px;" id="modal3d-title">3D Building Model</h3>
-    <p class="page-sub" id="modal3d-sub">Touch/drag to rotate • pinch/zoom supported • use 360° for a full turn</p>
-    <div class="reference-3d-note">Exterior-only architectural 3D concept inspired by the supplied Serenity Heights reference. Front, rear, left, right and roof elevations are designed as a coherent house model; this is a visual concept, not surveyed/as-built geometry.</div>
-    <div class="stage" id="stage3d">
-      <div class="building3d three-d-host" id="building3d"></div>
-      <div class="stage-controls">
-        <button class="btn ghost sm" onclick="autoRotate360()">⟳ Auto 360°</button>
-        <button class="btn ghost sm" onclick="serenity3DFront()">Front</button>
-        <button class="btn ghost sm" onclick="serenity3DRear()">Rear</button>
-        <button class="btn ghost sm" onclick="serenity3DReset()">Reset</button>
+<!-- ULPIN PREMIUM ARCHITECTURAL VIEWER -->
+<div class="modal-overlay ulpin-arch-overlay" id="modal3d" aria-modal="true" role="dialog" aria-labelledby="modal3d-title">
+  <section class="modal-box ulpin-arch-modal">
+    <header class="ulpin-arch-header">
+      <div class="ulpin-arch-heading">
+        <div class="ulpin-arch-eyebrow"><span class="ulpin-live-dot"></span> ULPIN PROPERTY VISUALISATION <span class="ulpin-arch-sep">/</span> 3D VIEWER</div>
+        <h2 id="modal3d-title">Architectural building model</h2>
+        <p id="modal3d-sub">Interactive exterior view · drag to orbit · scroll or pinch to zoom</p>
       </div>
-      <div class="stage-hint">☝ Drag to orbit • pinch to zoom • tap Front/Rear • 360° auto-rotate</div>
+      <button class="ulpin-arch-close" onclick="close3DModal()" aria-label="Close 3D viewer">×</button>
+    </header>
+
+    <div class="ulpin-arch-disclaimer"><span class="ulpin-info-mark">i</span><span>Architectural concept generated from available property information. Visual details may be estimated and are not a surveyed or as-built representation.</span></div>
+
+    <div class="ulpin-arch-workspace">
+      <div class="ulpin-arch-viewport" id="stage3d">
+        <div class="ulpin-arch-viewport-top"><span class="ulpin-viewport-label"><span class="ulpin-view-dot"></span> EXTERIOR · 3D</span><span class="ulpin-viewport-hint">DRAG TO ORBIT&nbsp; · &nbsp;SCROLL TO ZOOM</span></div>
+        <div class="building3d three-d-host" id="building3d"></div>
+        <div class="ulpin-arch-toolbar" aria-label="3D camera controls">
+          <button type="button" class="ulpin-tool-btn ulpin-tool-primary" onclick="autoRotate360()" title="Toggle automatic rotation">↻ <span>360°</span></button>
+          <span class="ulpin-tool-divider"></span>
+          <button type="button" class="ulpin-tool-btn" onclick="serenity3DFront()">Front</button>
+          <button type="button" class="ulpin-tool-btn" onclick="serenity3DRear()">Rear</button>
+          <button type="button" class="ulpin-tool-btn" onclick="serenity3DReset()">Reset</button>
+        </div>
+        <div class="ulpin-arch-viewport-footer"><span>ULPIN · ARCHITECTURAL PREVIEW</span><span>MODEL VIEW · NOT TO SCALE</span></div>
+      </div>
+
+      <aside class="ulpin-arch-details">
+        <div class="ulpin-details-heading"><span>PROPERTY SNAPSHOT</span><span class="ulpin-details-icon">⌂</span></div>
+        <div class="ulpin-detail-primary"><span class="ulpin-detail-label">BUILDING FOOTPRINT</span><strong id="modal3d-footprint">—</strong><small>Mapped / supplied dimensions</small></div>
+        <div class="ulpin-detail-grid">
+          <div class="ulpin-detail-cell"><span class="ulpin-detail-label">TOTAL HEIGHT</span><strong id="modal3d-height">—</strong></div>
+          <div class="ulpin-detail-cell"><span class="ulpin-detail-label">FLOORS</span><strong id="modal3d-floors">—</strong></div>
+          <div class="ulpin-detail-cell ulpin-detail-wide"><span class="ulpin-detail-label">PARKING BAYS</span><strong id="modal3d-parking">—</strong></div>
+        </div>
+        <div class="ulpin-detail-footnote"><span>ⓘ</span><p>Only attributes available in the property record are shown. Missing values are not inferred.</p></div>
+      </aside>
     </div>
-    <div class="grid cols-4" style="margin-top:14px;">
-      <div class="card stat"><div class="label">Footprint</div><div class="val" id="modal3d-footprint"></div></div>
-      <div class="card stat"><div class="label">Total Height</div><div class="val" id="modal3d-height"></div></div>
-      <div class="card stat"><div class="label">Floors</div><div class="val" id="modal3d-floors"></div></div>
-      <div class="card stat"><div class="label">🅿️ Parking Bays</div><div class="val" id="modal3d-parking"></div></div>
-    </div>
-  </div>
+    <footer class="ulpin-arch-footer"><span><b>ULPIN</b> · 3D PROPERTY MAPPING SYSTEM</span><button type="button" onclick="close3DModal()">Close viewer <span>→</span></button></footer>
+  </section>
 </div>
 
 <!-- GOVERNMENT AMENITIES MODAL (New Lands) -->
@@ -1604,8 +1671,8 @@ window.createSerenityThreeD=function(container){
     let x=p.x*cy-p.z*sy, z=p.x*sy+p.z*cy;
     const cp=Math.cos(pitch),sp=Math.sin(pitch);
     const y=p.y*cp-z*sp; z=p.y*sp+z*cp;
-    const scale=Math.min(W,H)*0.98*zoom/520;
-    return {x:W/2+x*scale,y:H*0.61-y*scale,z};
+    const scale=Math.min(W/900,H/560)*0.96*zoom;
+    return {x:W/2+x*scale,y:H*0.57-y*scale,z};
   }
 
   const faces=[];
@@ -1757,9 +1824,9 @@ window.createSerenityThreeD=function(container){
   function move(e){if(!drag)return;yaw+=(e.clientX-lx)*.0065;pitch=clamp(pitch-(e.clientY-ly)*.0035,-.18,.28);lx=e.clientX;ly=e.clientY;draw()}
   function up(e){drag=false;canvas.releasePointerCapture?.(e.pointerId)}
   canvas.addEventListener('pointerdown',down);canvas.addEventListener('pointermove',move);canvas.addEventListener('pointerup',up);canvas.addEventListener('pointercancel',up);
-  canvas.addEventListener('wheel',e=>{e.preventDefault();zoom=clamp(zoom*Math.exp(-e.deltaY*.00065),.78,1.24);draw()},{passive:false});
+  canvas.addEventListener('wheel',e=>{e.preventDefault();zoom=clamp(zoom*Math.exp(-e.deltaY*.00065),.68,1.65);draw()},{passive:false});
   container.addEventListener('touchstart',e=>{if(e.touches.length===2)pinch=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY)},{passive:true});
-  container.addEventListener('touchmove',e=>{if(e.touches.length===2&&pinch){const d=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY);zoom=clamp(zoom*d/pinch,.78,1.24);pinch=d;draw()}},{passive:true});
+  container.addEventListener('touchmove',e=>{if(e.touches.length===2&&pinch){const d=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY);zoom=clamp(zoom*d/pinch,.68,1.65);pinch=d;draw()}},{passive:true});
   container.addEventListener('touchend',()=>pinch=0);
   function tick(){if(auto){yaw+=.0038;draw()}raf=requestAnimationFrame(tick)}
   window.addEventListener('resize',resize,{passive:true});resize();tick();
@@ -4551,52 +4618,7 @@ function ensureSerenity3D(){
   if(!host) return;
   if(window.createSerenityThreeD && !serenity3D) serenity3D=window.createSerenityThreeD(host);
 }
-
-window.openMapBuilding3D = function(properties) {
-    const p = properties || {};
-
-    // Identify the selected building
-    const name =
-        p.name ||
-        p['name:en'] ||
-        'Selected Map Building';
-
-    const height = Number(
-        p.render_height || p.height || 0
-    );
-
-    const floors = Number(
-        p['building:levels'] || p.levels || 0
-    );
-
-    // Update the existing 3D modal
-    document.getElementById('modal3d-title').textContent =
-        name + ' — Architectural 3D Model';
-
-    document.getElementById('modal3d-sub').textContent =
-        'Selected directly from the ULPIN 3D map';
-
-    document.getElementById('modal3d-footprint').textContent =
-        'Map footprint';
-
-    document.getElementById('modal3d-height').textContent =
-        height ? height + ' m' : 'Not available';
-
-    document.getElementById('modal3d-floors').textContent =
-        floors ? floors + ' floors' : 'Not available';
-
-    document.getElementById('modal3d-parking').textContent =
-        'Not available';
-
-    // Open viewer automatically
-    document.getElementById('modal3d').classList.add('show');
-
-    requestAnimationFrame(() => {
-        ensureSerenity3D();
-    });
-};
-
-  function open3DModal(){
+function open3DModal(){
   const p=currentProp;
   document.getElementById('modal3d-title').textContent=p.name+' — Architectural 3D Model';
   document.getElementById('modal3d-sub').textContent='Fast closed exterior 3D • touch/mouse orbit • pinch/wheel zoom • full 360°';
@@ -8053,37 +8075,6 @@ function initializeULPINMap() {
                 }
             });
             buildingLayerAdded = true;
-          
-// Automatically open 3D viewer when a building is clicked
-ulpinMap.on('click', 'ulpin-3d-buildings', function(e) {
-
-    const feature = e.features && e.features[0];
-
-    if (!feature) return;
-
-    // Save the selected building and its actual geometry
-    window.ULPIN_SELECTED_MAP_BUILDING = {
-        id: feature.id,
-        properties: feature.properties || {},
-        geometry: feature.geometry,
-        coordinates: e.lngLat
-    };
-
-    // Open architectural viewer
-    window.openMapBuilding3D(
-        feature.properties || {}
-    );
-});
-
-// Show hand cursor over selectable buildings
-ulpinMap.on('mouseenter', 'ulpin-3d-buildings', function() {
-    ulpinMap.getCanvas().style.cursor = 'pointer';
-});
-
-ulpinMap.on('mouseleave', 'ulpin-3d-buildings', function() {
-    ulpinMap.getCanvas().style.cursor = '';
-});
-
         }
         ulpinMap.resize();
     });
