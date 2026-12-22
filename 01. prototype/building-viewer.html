@@ -1,0 +1,65 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ULPIN 3D Building Viewer</title>
+
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            background: #101827;
+            color: white;
+            font-family: Arial, sans-serif;
+        }
+
+        header {
+            padding: 18px 25px;
+            background: #172438;
+        }
+
+        #building-view {
+            width: 100%;
+            height: 85vh;
+            min-height: 500px;
+        }
+
+        canvas {
+            display: block;
+        }
+
+        .info {
+            position: absolute;
+            top: 90px;
+            left: 20px;
+            background: #172438dd;
+            padding: 15px;
+            border-radius: 10px;
+            z-index: 2;
+        }
+    </style>
+</head>
+
+<body>
+
+<header>
+    <h2>ULPIN | 3D Property Visualisation</h2>
+</header>
+
+<div class="info">
+    <strong>Generated Building</strong>
+    <p>Interactive architectural preview</p>
+    <small>Drag to rotate · Scroll to zoom</small>
+</div>
+
+<div id="building-view"></div>
+
+<script type="module" src="js/building-generator.js"></script>
+
+</body>
+</html>
