@@ -7206,11 +7206,90 @@ if(typeof _lo==='function')window.logout=function(){store.clear();SESSION_MOBILE
 })();
 </script>
 
-<div id="last-updated" style="position:fixed;bottom:6px;right:10px;font-size:12px;color:#888;z-index:50"></div>
+<div id="last-updated" style="font-size:12px;color:#888;text-align:center;padding:8px"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4.4.1/dist/email.min.js"></script>
 <script>
-  const APP_LAST_UPDATED = '2026-12-22T10:30:00+05:30'; // change this on every edit
-  document.getElementById('last-updated').textContent =
-    'Last updated: ' + new Date(APP_LAST_UPDATED).toLocaleString('en-IN',{dateStyle:'medium',timeStyle:'short'});
+(function () {
+  // ===== 1. FILL THESE FROM emailjs.com =====
+  const PUBLIC_KEY  = 'RgRMjQdGZlC7-r2oR';
+  const SERVICE_ID  = 'service_dpninig';
+  const TEMPLATE_ID = 'template_f7yfu6x';
+
+  // ===== 2. EDIT THESE WHEN YOU CHANGE THE APP =====
+  const APP_LAST_UPDATED = '2026-12-22T10:30:00+05:30';
+  const WHATS_NEW = [
+    'Email alert when you log in',
+    'Last updated time is now shown'
+  ];
+
+  emailjs.init({ publicKey: PUBLIC_KEY });
+
+  let userEmail = '';
+  let verifyClicked = false;
+
+  const format = d => new Date(d).toLocaleString('en-IN',
+    { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Kolkata' });
+
+  function showLastUpdated(dataTime) {
+    let text = 'App last updated: ' + format(APP_LAST_UPDATED);
+    if (dataTime) text += ' | Your data last updated: ' + format(dataTime);
+    document.getElementById('last-updated').textContent = text;
+  }
+
+  function sendMail(subject, message) {
+    if (!userEmail) return;
+    emailjs.send(SERVICE_ID, TEMPLATE_ID,
+      { to_email: userEmail, subject: subject, message: message })
+      .then(() => console.log('Mail sent:', subject))
+      .catch(err => console.error('Mail failed:', err));
+  }
+
+  // ===== 3. CALL THIS AFTER ANY CHANGE IS SAVED =====
+  // Example: notifyUser('Sale agreement added', 'File: agreement.pdf');
+  window.notifyUser = function (action, details) {
+    const now = new Date().toISOString();
+    try { localStorage.setItem('updated:' + userEmail, now); } catch (e) {}
+    showLastUpdated(now);
+    sendMail('ULPIN: ' + action,
+      action + '\n' + (details || '') + '\nTime: ' + format(now));
+  };
+
+  // Reads the email typed on the OTP screen (OTP code is not touched)
+  document.addEventListener('input', e => {
+    const v = (e.target.value || '').trim();
+    if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) userEmail = v;
+  }, true);
+
+  document.addEventListener('click', e => {
+    const b = e.target.closest('button');
+    if (b && b.textContent.includes('Verify OTP')) verifyClicked = true;
+  }, true);
+
+  // Waits for the success message, then sends the login mail
+  setInterval(() => {
+    if (!verifyClicked || !userEmail) return;
+    const ok = [...document.querySelectorAll('body *:not(script)')].find(el =>
+      el.children.length === 0 &&
+      el.textContent.includes('OTP Verified Successfully'));
+    if (!ok || ok.getClientRects().length === 0 ||
+        getComputedStyle(ok).visibility === 'hidden') return;
+
+    verifyClicked = false;
+    let last = null;
+    try { last = localStorage.getItem('updated:' + userEmail); } catch (e) {}
+    showLastUpdated(last);
+    sendMail('ULPIN: Login successful',
+      'You logged in on ' + format(new Date()) +
+      '\n\nYour data last updated: ' + (last ? format(last) : 'No changes yet') +
+      '\nApp last updated: ' + format(APP_LAST_UPDATED) +
+      "\n\nWhat's new:\n- " + WHATS_NEW.join('\n- ') +
+      '\n\nIf this was not you, please contact the ULPIN team.');
+  }, 300);
+
+  showLastUpdated();
+})();
 </script>
+
 </body>
 </html>
