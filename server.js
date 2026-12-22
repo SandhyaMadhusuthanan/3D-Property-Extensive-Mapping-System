@@ -1,4 +1,3 @@
-
 require('dotenv').config();
 
 const express = require('express');
@@ -77,7 +76,7 @@ async function sendBrevoEmail(email, otp) {
               ${otp}
             </div>
             <p>This code expires in <b>5 minutes</b>.</p>
-            <p>Please do not share it with anyone.</p>
+            <p>Please do not share this code with anyone.</p>
             <small>If you did not request this code, you can ignore this email.</small>
           </div>
         `
@@ -93,6 +92,252 @@ async function sendBrevoEmail(email, otp) {
 
   return response.json();
 }
+
+/* ------------------------------------------------------------------
+   LIVE OPENSTREETMAP DATA
+   Returns mapped buildings, shops/businesses and land-use features
+   within a maximum 10 km radius. OSM does not contain authoritative
+   private ownership, title, Aadhaar, patta or ULPIN records.
+------------------------------------------------------------------- */
+
+const nearbyCache = new Map();
+const NEARBY_RADIUS_MAX_KM = 10;
+const NEARBY_CACHE_TTL_MS = 3 * 60 * 1000;
+const NEARBY_RESULT_LIMIT = 3000;
+
+const nearbyLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  limit: 12,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: {
+    success: false,
+    message: 'Too many nearby-data requests. Please wait a moment and try again.'
+  }
+});
+
+function validCoordinate(value, min, max) {
+  const n = Number(value);
+  return Number.isFinite(n) && n >= min && n <= max;
+}
+
+function distanceKm(aLat, aLng, bLat, bLng) {
+  const rad = Math.PI / 180;
+  const dLat = (bLat - aLat) * rad;
+  const dLng = (bLng - aLng) * rad;
+  const h = Math.sin(dLat / 2) ** 2 +
+    Math.cos(aLat * rad) * Math.cos(bLat * rad) *
+    Math.sin(dLng / 2) ** 2;
+  return 6371 * 2 * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
+}
+
+function classifyOsm(tags = {}) {
+  if (tags.shop) return 'shop';
+
+  if (tags.landuse) return 'land';
+
+  const building = String(tags.building || '').toLowerCase();
+  if (building === 'house' || building === 'detached' ||
+      building === 'semidetached_house' || building === 'terrace' ||
+      building === 'bungalow' || building === 'residential') {
+    return 'house';
+  }
+  if (building === 'apartments' || building === 'residential') {
+    return 'apartments';
+  }
+  if (building) return 'building';
+
+  return 'building';
+}
+
+function categoryLabel(category) {
+  return ({
+    shop: 'Shop / business',
+    land: 'Land-use area',
+    house: 'House',
+    apartments: 'Apartment building',
+    building: 'Building'
+  })[category] || 'Mapped place';
+}
+
+function buildOverpassQuery(lat, lng, radiusMeters) {
+  return `
+[out:json][timeout:40];
+(
+  node(around:${radiusMeters},${lat},${lng})["building"];
+  way(around:${radiusMeters},${lat},${lng})["building"];
+  relation(around:${radiusMeters},${lat},${lng})["building"];
+
+  node(around:${radiusMeters},${lat},${lng})["shop"];
+  way(around:${radiusMeters},${lat},${lng})["shop"];
+  relation(around:${radiusMeters},${lat},${lng})["shop"];
+
+  way(around:${radiusMeters},${lat},${lng})["landuse"~"^(residential|commercial|retail|industrial|allotments|farmland|construction)$"];
+  relation(around:${radiusMeters},${lat},${lng})["landuse"~"^(residential|commercial|retail|industrial|allotments|farmland|construction)$"];
+);
+out center tags;
+`;
+}
+
+async function requestOverpass(query) {
+  const endpoints = [
+    'https://overpass-api.de/api/interpreter',
+    'https://overpass.kumi.systems/api/interpreter'
+  ];
+  let lastError;
+
+  for (const endpoint of endpoints) {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 45000);
+
+    try {
+      const response = await fetch(endpoint, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/x-www-form-urlencoded; charset=UTF-8',
+          'accept': 'application/json',
+          'user-agent': 'ULPIN-Property-Mapping-Prototype/1.0'
+        },
+        body: 'data=' + encodeURIComponent(query),
+        signal: controller.signal
+      });
+
+      if (!response.ok) {
+        const detail = (await response.text()).slice(0, 300);
+        throw new Error(`Overpass returned HTTP ${response.status}: ${detail}`);
+      }
+
+      return await response.json();
+    } catch (error) {
+      lastError = error;
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+
+  throw lastError || new Error('All OpenStreetMap data endpoints failed.');
+}
+
+function normalizeOsmElement(element, originLat, originLng) {
+  const tags = element.tags || {};
+  const point = element.type === 'node'
+    ? { lat: element.lat, lng: element.lon }
+    : element.center
+      ? { lat: element.center.lat, lng: element.center.lon }
+      : null;
+
+  if (!point || !Number.isFinite(point.lat) || !Number.isFinite(point.lng)) {
+    return null;
+  }
+
+  const category = classifyOsm(tags);
+  const addressParts = [
+    tags['addr:housenumber'],
+    tags['addr:street'],
+    tags['addr:suburb'],
+    tags['addr:city'] || tags['addr:town'] || tags['addr:village']
+  ].filter(Boolean);
+
+  const levels = tags['building:levels'] || tags.levels || null;
+  const height = tags.height || tags['building:height'] || null;
+
+  return {
+    id: `${element.type}/${element.id}`,
+    osmType: element.type,
+    osmId: element.id,
+    name: tags.name || tags.brand || tags.operator || '',
+    label: tags.name || categoryLabel(category),
+    category,
+    categoryLabel: categoryLabel(category),
+    buildingType: tags.building || tags.shop || tags.landuse || '',
+    shopType: tags.shop || '',
+    landuse: tags.landuse || '',
+    levels: levels ? String(levels) : '',
+    height: height ? String(height) : '',
+    address: addressParts.join(', '),
+    lat: point.lat,
+    lng: point.lng,
+    distanceKm: Number(distanceKm(originLat, originLng, point.lat, point.lng).toFixed(2)),
+    source: 'OpenStreetMap',
+    sourceUrl: `https://www.openstreetmap.org/${element.type}/${element.id}`,
+    tags
+  };
+}
+
+app.get('/api/nearby', nearbyLimiter, async (req, res) => {
+  const lat = Number(req.query.lat);
+  const lng = Number(req.query.lng);
+  const requestedRadius = Number(req.query.radiusKm || NEARBY_RADIUS_MAX_KM);
+
+  if (!validCoordinate(lat, -90, 90) ||
+      !validCoordinate(lng, -180, 180) ||
+      !Number.isFinite(requestedRadius) ||
+      requestedRadius <= 0 ||
+      requestedRadius > NEARBY_RADIUS_MAX_KM) {
+    return res.status(400).json({
+      success: false,
+      message: 'Valid latitude, longitude and a radius up to 10 km are required.'
+    });
+  }
+
+  const radiusKm = Math.min(requestedRadius, NEARBY_RADIUS_MAX_KM);
+  const cacheKey = `${lat.toFixed(3)}:${lng.toFixed(3)}:${radiusKm}`;
+  const cached = nearbyCache.get(cacheKey);
+
+  if (cached && Date.now() - cached.createdAt < NEARBY_CACHE_TTL_MS) {
+    return res.json({ ...cached.payload, cached: true });
+  }
+
+  try {
+    const query = buildOverpassQuery(lat, lng, Math.round(radiusKm * 1000));
+    const osm = await requestOverpass(query);
+    const seen = new Set();
+    const features = [];
+
+    for (const element of (osm.elements || [])) {
+      const id = `${element.type}/${element.id}`;
+      if (seen.has(id)) continue;
+      seen.add(id);
+
+      const feature = normalizeOsmElement(element, lat, lng);
+      // Keep returned representative points within the requested radius.
+      if (feature && feature.distanceKm <= radiusKm) features.push(feature);
+      if (features.length >= NEARBY_RESULT_LIMIT) break;
+    }
+
+    features.sort((a, b) => a.distanceKm - b.distanceKm);
+
+    const payload = {
+      success: true,
+      center: { lat, lng },
+      radiusKm,
+      count: features.length,
+      truncated: features.length >= NEARBY_RESULT_LIMIT,
+      source: 'OpenStreetMap via Overpass API',
+      attribution: '© OpenStreetMap contributors',
+      ownershipDataAvailable: false,
+      notice: 'Mapped features are not proof of ownership. Private ownership, title, survey and ULPIN details require authorized official records.',
+      features
+    };
+
+    nearbyCache.set(cacheKey, { createdAt: Date.now(), payload });
+
+    // Keep the in-memory cache bounded.
+    if (nearbyCache.size > 100) {
+      const oldestKey = nearbyCache.keys().next().value;
+      nearbyCache.delete(oldestKey);
+    }
+
+    return res.json(payload);
+  } catch (error) {
+    console.error('Nearby OpenStreetMap lookup failed:', error.message);
+    return res.status(502).json({
+      success: false,
+      message: 'The live map-data service is temporarily unavailable. Please retry in a minute.',
+      detail: process.env.NODE_ENV === 'development' ? error.message : undefined
+    });
+  }
+});
 
 // Send a real email OTP.
 app.post('/api/otp/send', sendLimiter, async (req, res) => {
@@ -220,7 +465,9 @@ app.get('/api/health', (_req, res) => {
       process.env.BREVO_API_KEY &&
       process.env.BREVO_SENDER_EMAIL &&
       process.env.BREVO_SENDER_NAME
-    )
+    ),
+    nearbyData: 'OpenStreetMap / Overpass API',
+    nearbyRadiusKm: NEARBY_RADIUS_MAX_KM
   });
 });
 
