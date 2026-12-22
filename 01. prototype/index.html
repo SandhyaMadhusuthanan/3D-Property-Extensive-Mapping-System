@@ -823,6 +823,122 @@ html body .gm-card.read .gm-from,html body .gm-card.read .gm-sub{font-weight:400
   @media(max-width:850px){#modal3d .ulpin-arch-workspace{grid-template-columns:1fr;}#modal3d .ulpin-arch-details{display:grid;grid-template-columns:1fr 1fr;gap:10px;}#modal3d .ulpin-details-heading,#modal3d .ulpin-detail-footnote{grid-column:1/-1;margin:0;}#modal3d .ulpin-detail-primary{min-width:0;}#modal3d .ulpin-detail-grid{margin:0;}#modal3d .ulpin-arch-viewport{height:clamp(340px,48vh,500px);}}
   @media(max-width:575px){#modal3d.ulpin-arch-overlay{padding:0;}#modal3d .ulpin-arch-modal{width:100%;max-width:none;height:100%;max-height:100%;border-radius:0;}#modal3d .ulpin-arch-header{padding:17px 16px 14px;}#modal3d .ulpin-arch-disclaimer{margin:12px 14px 0;}#modal3d .ulpin-arch-workspace{padding:12px 14px 15px;gap:10px;}#modal3d .ulpin-arch-viewport{height:390px;min-height:390px;}#modal3d .ulpin-viewport-hint{display:none;}#modal3d .ulpin-arch-toolbar{bottom:38px;gap:2px;}#modal3d .ulpin-tool-btn{padding:0 9px;}#modal3d .ulpin-arch-details{grid-template-columns:1fr 1fr;padding:12px;}#modal3d .ulpin-detail-primary{grid-column:1/-1;}#modal3d .ulpin-arch-footer{padding:12px 16px;}}
 </style>
+
+<!-- ULPIN PROFESSIONAL UI REFRESH: visual-only overrides; existing app logic retained -->
+<style id="ulpin-professional-theme">
+:root{
+  --bg:#f4f6fa !important;
+  --panel:#ffffff !important;
+  --panel-2:#f8fafc !important;
+  --line:#e5eaf1 !important;
+  --ink:#172334 !important;
+  --ink-dim:#65748b !important;
+  --ink-faint:#91a0b5 !important;
+  --indigo:#315c82 !important;
+  --indigo-dim:#234766 !important;
+  --green:#159b79 !important;
+  --amber:#c58a32 !important;
+  --red:#d85c65 !important;
+  --purple:#7866bd !important;
+  font-family:Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif !important;
+}
+html{background:var(--bg)!important}
+body{background:var(--bg)!important;color:var(--ink)!important;font-size:14px;letter-spacing:.005em}
+#app{background:var(--bg)!important;min-height:100vh}
+.sidebar{
+  width:252px!important;min-width:252px!important;
+  background:#14263a!important;color:#d9e4ef!important;
+  border-right:1px solid #243b53!important;padding:22px 16px!important;
+  box-shadow:8px 0 28px rgba(16,35,55,.06);
+}
+.sidebar .logo{padding:5px 10px 24px!important;border-bottom:1px solid rgba(221,235,248,.12);margin-bottom:10px}
+.sidebar .logo .mark{width:38px!important;height:38px!important;border-radius:12px!important;background:linear-gradient(145deg,#37a88b,#2676a6)!important;color:#fff;box-shadow:0 6px 16px rgba(25,130,128,.25)}
+.sidebar .logo .txt b{color:#fff!important;font-size:15px!important;letter-spacing:.02em}
+.sidebar .logo .txt span{color:#91a8bf!important}
+.nav-section-label{color:#7891aa!important;font-size:10px!important;font-weight:800;letter-spacing:.12em!important;margin:19px 10px 8px!important}
+.nav-item{color:#b9c9d9!important;border-radius:10px!important;padding:10px 12px!important;margin:2px 0;font-size:13px!important;font-weight:550;transition:background .18s ease,color .18s ease,transform .18s ease}
+.nav-item .ic{opacity:.9}
+.nav-item:hover{background:#203a54!important;color:#fff!important;transform:translateX(2px)}
+.nav-item.active{background:linear-gradient(100deg,#287b83,#315f83)!important;color:#fff!important;box-shadow:0 6px 16px rgba(11,103,117,.22)}
+.sidebar .logout-link{color:#9db1c5!important}
+.main{background:var(--bg)!important;min-width:0}
+.topbar{
+  min-height:68px;padding:13px 28px!important;background:rgba(255,255,255,.94)!important;
+  border-bottom:1px solid var(--line)!important;box-shadow:0 3px 14px rgba(26,44,68,.035);
+  position:sticky;top:0;z-index:80;backdrop-filter:blur(14px)
+}
+.search-wrap .searchbar,.searchbar{background:#f7f9fc!important;border:1px solid #e3e9f0!important;border-radius:11px!important;padding:11px 14px!important;color:#33465d!important}
+.search-wrap .searchbar:focus{border-color:#75a9b3!important;box-shadow:0 0 0 3px rgba(49,130,139,.10)}
+.userchip{background:#f7f9fc!important;border:1px solid var(--line)!important;border-radius:999px!important;padding:6px 12px!important;color:#34475c!important}
+.userchip .av{background:#dceeea!important;color:#176c69!important}
+.content{
+  background:#f4f6fa!important;background-image:none!important;
+  background-attachment:scroll!important;background-size:auto!important;
+  padding:28px 30px 56px!important;
+}
+h1.page-title{font-size:23px!important;font-weight:750!important;letter-spacing:-.035em;color:#172b40!important}
+p.page-sub{color:#718096!important;line-height:1.6}
+.crumbs{color:#91a0b2!important}
+.card,.jo-member-card{
+  background:#fff!important;border:1px solid #e5eaf1!important;border-radius:15px!important;
+  box-shadow:0 5px 18px rgba(22,42,65,.045)!important;
+  transition:box-shadow .2s ease,border-color .2s ease,transform .2s ease
+}
+.card:hover{box-shadow:0 9px 26px rgba(22,42,65,.075)!important}
+.stat{padding:18px 19px!important;position:relative;overflow:hidden}
+.stat .label{color:#77879b!important;font-weight:650!important;letter-spacing:.035em;text-transform:uppercase;font-size:10.5px!important}
+.stat .val{color:#18324b!important;font-size:24px!important;font-weight:780!important;letter-spacing:-.035em}
+.prop-card{border-radius:14px!important;overflow:hidden}
+button,.btn,.login-btn{transition:all .18s ease}
+button:focus-visible,.btn:focus-visible,.nav-item:focus-visible{outline:3px solid rgba(49,130,139,.25)!important;outline-offset:2px}
+.btn,.login-btn{border-radius:10px!important;font-weight:650!important}
+.login-btn{background:linear-gradient(105deg,#276d7b,#315f83)!important;box-shadow:0 7px 18px rgba(39,109,123,.18)}
+.login-btn:hover{filter:brightness(1.06);transform:translateY(-1px)}
+.field input,.searchbar,input,select,textarea{
+  border-radius:10px!important;border-color:#dfe6ee!important
+}
+.field input:focus,input:focus,select:focus,textarea:focus{
+  border-color:#5b9da0!important;box-shadow:0 0 0 3px rgba(49,130,139,.10)!important;outline:none
+}
+#login-screen{
+  background:radial-gradient(900px 500px at 12% 8%,#e5f0f1 0%,transparent 60%),linear-gradient(135deg,#eef2f7,#f8fafc)!important
+}
+.login-card{
+  background:#fff!important;border:1px solid #e4eaf0!important;border-radius:20px!important;
+  box-shadow:0 24px 70px rgba(23,43,64,.12)!important
+}
+.login-card .brandmark .mark{background:linear-gradient(145deg,#37a88b,#2676a6)!important;color:white}
+.login-card h1{color:#172b40!important;font-weight:760}
+.login-card .sub{color:#728197!important}
+.role-toggle,.login-tabs{background:#f4f7fa!important;border-color:#e5eaf1!important;border-radius:11px!important}
+.role-toggle button.active,.login-tabs button.active{background:#315f83!important}
+.demo-box{background:#f2f7f8!important;border:1px solid #dce9e9!important;color:#63788b!important}
+#ulpin-3d-map{border:1px solid #dce4ed!important;border-radius:15px!important;box-shadow:0 7px 24px rgba(23,43,64,.08)!important}
+.maplibregl-ctrl-group{border:1px solid #dfe6ed!important;border-radius:10px!important;overflow:hidden;box-shadow:0 3px 12px rgba(20,40,60,.12)!important}
+.maplibregl-popup-content{border-radius:12px!important;padding:13px 15px!important;box-shadow:0 10px 30px rgba(20,40,60,.18)!important}
+.aerial-photo-wrap,.photo-banner{border-radius:15px!important}
+table{border-color:#e7ecf2!important}
+th{color:#5c6e82!important;background:#f5f8fb!important}
+td{color:#34475c!important}
+hr,.divider{border-color:#e7ecf2!important}
+.badge,.pill{letter-spacing:.01em}
+@media(max-width:900px){
+ .sidebar{width:220px!important;min-width:220px!important;padding:16px 11px!important}
+ .content{padding:22px 18px 42px!important}
+ .topbar{padding:12px 17px!important}
+}
+@media(max-width:650px){
+ #app.show{display:block!important}
+ .sidebar{width:100%!important;min-width:0!important;position:relative;display:flex;flex-direction:row;flex-wrap:wrap;gap:4px;padding:10px!important}
+ .sidebar .logo{width:100%;padding:4px 8px 12px!important;margin-bottom:4px}
+ .nav-section-label{width:100%;margin:8px 7px 3px!important}
+ .nav-item{padding:8px 10px!important;font-size:12px!important}
+ .content{padding:17px 13px 35px!important}
+ .topbar{position:relative;flex-wrap:wrap}
+}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
+</style>
+
 </head>
 <body>
 
@@ -7738,19 +7854,14 @@ if(typeof _lo==='function')window.logout=function(){store.clear();SESSION_MOBILE
 .loc-near{display:flex;flex-direction:column;gap:6px;max-height:190px;overflow:auto;}
 .loc-near .loc-opt{display:flex;justify-content:space-between;gap:10px;}
 .loc-tag{display:inline-block;margin-top:6px;font-size:11px;font-weight:700;color:var(--indigo-dim);}
-.live-near{max-height:290px;}
-.live-place{align-items:flex-start!important;}
-.live-place small{font-size:10.5px;color:var(--ink-dim);line-height:1.45;}
 @media(max-width:760px){.loc-body{grid-template-columns:1fr;}}
 </style>
 <script id="loc-js">
 (function(){
 const DEF={lat:11.6643,lng:78.1460,label:'Salem',address:'Salem, Tamil Nadu, India',source:'default'};
 const PAGES=['dashboard'];
-const NEAR_KM=10;
+const NEAR_KM=25;
 let loc={...DEF}, msg=null, manual=false, results=[], query='', busy=false, seq=0;
-let livePlaces=[], liveStatus='idle', liveError='', liveRequest=0;
-const LIVE_RADIUS_KM=10;
 
 /* Offline suggestions (approximate centre points) */
 const PLACES=[['Salem (city centre)',11.6643,78.1460],['Fairlands',11.6716,78.1348],['Attur Main Road',11.6789,78.1502],['Hasthampatti',11.6690,78.1600],
@@ -7781,58 +7892,6 @@ function nearbyItems(){
   add(APARTMENTS,'Apartment','🏢','openProp');add(SHOPS,'Shop','🏬','openShop');
   add(COMPLEXES,'Complex','🏗️','openProp');add(LAND_LAYOUTS,'Land layout','🟩','openLandLayout');
   return out.filter(x=>x.d<=NEAR_KM).sort((a,b)=>a.d-b.d).slice(0,8);
-}
-
-
-/* ---------- live OpenStreetMap property discovery ---------- */
-async function loadNearbyData(){
-  if(!hasPoint()) return;
-  const requestId=++liveRequest;
-  liveStatus='loading'; liveError=''; livePlaces=[];
-  render();
-  try{
-    const params=new URLSearchParams({
-      lat:String(loc.lat), lng:String(loc.lng), radiusKm:String(LIVE_RADIUS_KM)
-    });
-    const response=await fetch('/api/nearby?'+params.toString(), {
-      headers:{'Accept':'application/json'}
-    });
-    const payload=await response.json();
-    if(!response.ok) throw new Error(payload.message||'Nearby data service is unavailable.');
-    if(requestId!==liveRequest) return;
-    livePlaces=Array.isArray(payload.features)?payload.features:[];
-    liveStatus='ready';
-    window.dispatchEvent(new CustomEvent('ulpin-live-data-updated',{
-      detail:{features:livePlaces,center:{lat:loc.lat,lng:loc.lng},radiusKm:LIVE_RADIUS_KM}
-    }));
-  }catch(error){
-    if(requestId!==liveRequest) return;
-    liveStatus='error';
-    liveError=error.message||'Could not load nearby OpenStreetMap data.';
-    livePlaces=[];
-    window.dispatchEvent(new CustomEvent('ulpin-live-data-updated',{
-      detail:{features:[],center:{lat:loc.lat,lng:loc.lng},radiusKm:LIVE_RADIUS_KM}
-    }));
-  }
-  render();
-}
-function liveCategoryLabel(category){
-  return ({building:'Building',house:'House',apartments:'Apartment building',
-    shop:'Shop / business',land:'Land-use area'})[category]||'Mapped place';
-}
-function livePlacesHTML(){
-  if(liveStatus==='loading') return '<p class="page-sub">Searching OpenStreetMap for mapped buildings, shops and land-use areas within 10 km…</p>';
-  if(liveStatus==='error') return `<p class="page-sub" style="color:var(--red)">${esc(liveError)}. The 3D basemap may still show building outlines.</p><button class="btn ghost sm" type="button" data-loc="reload-live">Retry nearby data</button>`;
-  if(liveStatus!=='ready') return '<p class="page-sub">Nearby live data will load after location detection.</p>';
-  if(!livePlaces.length) return '<p class="page-sub">No matching OpenStreetMap features were returned for this area. This does not mean the area has no properties; local map coverage may be incomplete.</p>';
-  const counts=livePlaces.reduce((a,p)=>(a[p.category]=(a[p.category]||0)+1,a),{});
-  const summary=Object.entries(counts).map(([k,v])=>`${v} ${liveCategoryLabel(k).toLowerCase()}${v===1?'':'s'}`).join(' · ');
-  return `<p class="page-sub" style="margin:0 0 7px">${livePlaces.length.toLocaleString()} mapped features · ${esc(summary)} · within 10 km</p>`+
-    `<div class="loc-near live-near">${livePlaces.slice(0,300).map(p=>{
-      const title=p.name||liveCategoryLabel(p.category);
-      const detail=[p.address,p.buildingType,p.levels?`${p.levels} floors`:null,p.distanceKm!=null?fmtKm(p.distanceKm):null].filter(Boolean).join(' · ');
-      return `<button type="button" class="loc-opt live-place" data-live-id="${esc(p.id)}"><span><b>${esc(title)}</b><br><small>${esc(liveCategoryLabel(p.category))}${detail?' · '+esc(detail):''}</small></span><span>↗</span></button>`;
-    }).join('')}${livePlaces.length>300?`<p class="page-sub">Showing the first 300 of ${livePlaces.length} results. All results are available as map features.</p>`:''}</div>`;
 }
 
 /* ---------- card ---------- */
@@ -7882,9 +7941,8 @@ function render(){
   el.querySelector('.loc-info').innerHTML=`
         <p class="loc-addr"><b>${esc(loc.label)}</b><br>${esc(loc.address)}</p>
         <p class="page-sub" style="margin:0 0 10px;font-size:11.5px;">${src}${hasPoint()?` · ${loc.lat.toFixed(5)}, ${loc.lng.toFixed(5)}`:''}${loc.accuracy?` · accurate to about ${fmtKm(loc.accuracy/1000)}`:''}</p>
-        <h4 style="margin:0 0 6px;font-size:13px;">Live nearby buildings, shops &amp; land</h4>
-        ${hasPoint()?livePlacesHTML():'<p class="page-sub">Detect your location to search within a 10 km radius.</p>'}
-        <p class="page-sub" style="font-size:10.5px;margin-top:8px;">OpenStreetMap data is community-mapped and may be incomplete. These are mapped features, not verified ownership records.</p>`;
+        <h4 style="margin:0 0 6px;font-size:13px;">Nearby properties</h4>
+        <div class="loc-near">${nearHTML}</div>`;
 }
 
 /* ---------- one selected location drives every page ---------- */
@@ -7904,7 +7962,7 @@ function apply(){
   GATED.forEach(id=>{const page=document.querySelector(`.page[data-page="${id}"]`);if(!page)return;
     let n=page.querySelector(':scope > .loc-empty');
     if(!n){n=document.createElement('div');n.className='card loc-empty';const c=page.querySelector(':scope > .crumbs');c?c.after(n):page.prepend(n);}
-    n.innerHTML=`<h4 style="margin:0 0 6px">Live map for ${esc(loc.label)}</h4><p class="page-sub" style="margin:0">The legacy Salem sample registers are hidden outside their demonstration area. The location panel and 3D map load available OpenStreetMap buildings, shops and land-use features within 10 km. Verified parcel and ownership records require authorized government data.</p>`;});
+    n.innerHTML=`<h4 style="margin:0 0 6px">No property records for ${esc(loc.label)}</h4><p class="page-sub" style="margin:0">This prototype only holds demo records for its listed localities, and none is within 10 km of the selected location. Change the location from the Dashboard.</p>`;});
 
   const dash=document.querySelector('.page[data-page="dashboard"]'), near=own&&!out?nearbyItems():null;
   if(dash){
@@ -7943,9 +8001,7 @@ function syncPages(){
 }
 function setLoc(next,message){
   seq++;busy=false;loc=next;msg=message||null;manual=false;results=[];query='';
-  liveRequest++;livePlaces=[];liveStatus='idle';liveError='';
   render();syncPages();
-  if(hasPoint()) loadNearbyData();
 }
 function openManual(){manual=true;render();const i=document.querySelector('.page.active .loc-input');if(i)i.focus({preventScroll:true});}
 
@@ -8014,20 +8070,12 @@ function pick(r){
 document.addEventListener('click',e=>{
   const b=e.target.closest('[data-loc]');if(!b)return;
   const a=b.dataset.loc;
-  if(a==='reload-live')loadNearbyData();
-  else if(a==='gps')detect();
+  if(a==='gps')detect();
   else if(a==='manual'){seq++;busy=false;msg=null;if(manual){manual=false;render();}else openManual();}
   else if(a==='search')search();
   else if(a==='pick')pick(results[+b.dataset.i]);
   else if(a==='default')setLoc({...DEF},{text:'Showing Salem, the default demonstration location.'});
   else if(a==='open')({openProp,openShop,openLandLayout})[b.dataset.fn](b.dataset.id);
-});
-document.addEventListener('click',e=>{
-  const item=e.target.closest('[data-live-id]');
-  if(!item)return;
-  const p=livePlaces.find(x=>x.id===item.dataset.liveId);
-  if(!p)return;
-  window.dispatchEvent(new CustomEvent('ulpin-focus-live-feature',{detail:p}));
 });
 document.addEventListener('input',e=>{if(e.target.classList.contains('loc-input')){query=e.target.value;results=localMatches(query);showResults();}});
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.classList.contains('loc-input')){e.preventDefault();search();}});
@@ -8100,7 +8148,6 @@ import * as maplibregl from
 let ulpinMap = null;
 let mapContainer = null;
 let buildingLayerAdded = false;
-let liveGeoJSON = {type:'FeatureCollection',features:[]};
 
 function currentCenter() {
     return window.ULPIN_MAP_CENTER || { lng: 78.1460, lat: 11.6643 };
@@ -8170,100 +8217,10 @@ function initializeULPINMap() {
             });
             buildingLayerAdded = true;
         }
-
-        if (!ulpinMap.getSource('ulpin-live-data')) {
-            ulpinMap.addSource('ulpin-live-data', {
-                type: 'geojson',
-                data: liveGeoJSON
-            });
-            ulpinMap.addLayer({
-                id: 'ulpin-live-points',
-                type: 'circle',
-                source: 'ulpin-live-data',
-                paint: {
-                    'circle-radius': ['interpolate', ['linear'], ['zoom'], 11, 3, 16, 6, 19, 8],
-                    'circle-color': [
-                        'match', ['get', 'category'],
-                        'shop', '#f59e0b',
-                        'land', '#22a06b',
-                        'house', '#3b82f6',
-                        'apartments', '#8b5cf6',
-                        '#0ea5e9'
-                    ],
-                    'circle-stroke-color': '#ffffff',
-                    'circle-stroke-width': 1.5,
-                    'circle-opacity': 0.95
-                }
-            });
-            ulpinMap.addLayer({
-                id: 'ulpin-live-labels',
-                type: 'symbol',
-                source: 'ulpin-live-data',
-                minzoom: 16,
-                layout: {
-                    'text-field': ['coalesce', ['get', 'name'], ['get', 'label']],
-                    'text-size': 10,
-                    'text-offset': [0, 1.2],
-                    'text-anchor': 'top',
-                    'text-optional': true
-                },
-                paint: {
-                    'text-color': '#172033',
-                    'text-halo-color': '#ffffff',
-                    'text-halo-width': 1.2
-                }
-            });
-            ulpinMap.on('click', 'ulpin-live-points', e => {
-                const f = e.features && e.features[0];
-                if (!f) return;
-                const p = f.properties || {};
-                const node = document.createElement('div');
-                node.style.cssText = 'font:12px/1.5 system-ui;min-width:170px;color:#172033';
-                const title = document.createElement('b');
-                title.textContent = p.name || p.label || 'Mapped property feature';
-                const body = document.createElement('div');
-                body.textContent = [p.categoryLabel, p.buildingType, p.levels ? p.levels + ' floors' : '', p.address].filter(Boolean).join(' · ');
-                node.append(title, body);
-                new maplibregl.Popup({closeButton:true, maxWidth:'260px'})
-                    .setLngLat(e.lngLat).setDOMContent(node).addTo(ulpinMap);
-            });
-            ulpinMap.on('mouseenter', 'ulpin-live-points', () => {
-                ulpinMap.getCanvas().style.cursor = 'pointer';
-            });
-            ulpinMap.on('mouseleave', 'ulpin-live-points', () => {
-                ulpinMap.getCanvas().style.cursor = '';
-            });
-        }
         ulpinMap.resize();
     });
 }
 
-window.addEventListener('ulpin-live-data-updated', event => {
-    const items = event.detail && Array.isArray(event.detail.features) ? event.detail.features : [];
-    liveGeoJSON = {
-        type: 'FeatureCollection',
-        features: items.filter(p => Number.isFinite(Number(p.lat)) && Number.isFinite(Number(p.lng))).map(p => ({
-            type: 'Feature',
-            geometry: {type:'Point', coordinates:[Number(p.lng), Number(p.lat)]},
-            properties: {
-                id:p.id, name:p.name || '', label:p.label || '',
-                category:p.category || 'building',
-                categoryLabel:p.categoryLabel || '',
-                buildingType:p.buildingType || '',
-                levels:p.levels || '',
-                address:p.address || ''
-            }
-        }))
-    };
-    if (ulpinMap && ulpinMap.getSource('ulpin-live-data')) {
-        ulpinMap.getSource('ulpin-live-data').setData(liveGeoJSON);
-    }
-});
-window.addEventListener('ulpin-focus-live-feature', event => {
-    const p=event.detail;
-    if(!ulpinMap || !p) return;
-    ulpinMap.flyTo({center:[Number(p.lng),Number(p.lat)],zoom:18,pitch:60,bearing:-20,essential:true});
-});
 window.addEventListener('ulpin-location-updated', event => {
     if (ulpinMap) updateMapLocation(event.detail);
 });
