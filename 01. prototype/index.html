@@ -5927,10 +5927,11 @@ async function sha256(blob){const buf=await new Promise((res,rej)=>{if(blob.arra
 /* ---------- current user (derived from the app's own login) ---------- */
 let USER=null, seenId=0, knownMail=new Set();
 function setUser(role,jointLandId){
-  const acc=(typeof LOGIN_ACCOUNTS!=='undefined'&&(LOGIN_ACCOUNTS.find(a=>a.role===role&&a.jointLandId===jointLandId)||LOGIN_ACCOUNTS.find(a=>a.role===role)))||{uid:role.toUpperCase(),label:ROLE_LABEL[role]};
+  const acc=(typeof LOGIN_ACCOUNT!=='undefined'&&LOGIN_ACCOUNT)||(typeof LOGIN_ACCOUNTS!=='undefined'&&(LOGIN_ACCOUNTS.find(a=>a.role===role&&a.jointLandId===jointLandId)||LOGIN_ACCOUNTS.find(a=>a.role===role)))||{uid:role.toUpperCase(),label:ROLE_LABEL[role]};
   const nm=role==='official'?'Govt. Official '+acc.uid:String(acc.label||'').split(' · ')[0];
   USER={uid:acc.uid,role,name:nm,acc};
   seenId=(S.notifs[0]&&S.notifs[0].id)||0;
+  if(window.mailNotification)myNotifs().filter(n=>!n.readBy[acc.uid]).slice(0,5).reverse().forEach(n=>window.mailNotification(acc.uid,n));
   try{knownMail=new Set(myMail().map(m=>m.id));}catch(e){knownMail=new Set();}
 }
 const me=()=>USER?{uid:USER.uid,name:USER.name,role:USER.role}:SYS;
@@ -6087,6 +6088,7 @@ function afterChange(){
   if(S.notifs[0])seenId=Math.max(seenId,S.notifs[0].id);
   fresh.forEach(n=>{toast(n.title,n.body+(n.prop?' · '+n.prop:''),NKIND[n.type]||'',()=>openNotif(n.id),NT[n.type]);});
   if(fresh.length)ringBell();
+  if(window.mailNotification)fresh.forEach(n=>window.mailNotification(USER.uid,n));
   const newMail=myMail().filter(m=>!knownMail.has(m.id));newMail.forEach(m=>knownMail.add(m.id));if(newMail.some(m=>!m.sample))ringMail();try{gmHeadsUp(newMail.filter(m=>!m.sample));}catch(e){console.warn('PDS gmail',e);}
   const pg=($('.page.active')||{dataset:{}}).dataset.page;
   if(DETAIL_PAGES[pg])renderDetail(pg,true);
@@ -6296,7 +6298,7 @@ const okMime=m=>m==='application/pdf'||/^image\/(png|jpeg|webp|gif)$/.test(m);
 
 /* ---------- secure upload: content sniffing, size cap, safe file names, write-once sealed master ---------- */
 const EXT_MIME={pdf:'application/pdf',png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',webp:'image/webp',gif:'image/gif'};
-const safeName=n=>{n=String(n||'').split(/[\\/]/).pop().replace(/[\u0000-\u001f\u007f<>:"|?*]/g,'').replace(/[^\w.\- ()\u0080- ]/g,'_').replace(/^\.+/,'').trim();
+const safeName=n=>{n=String(n||'').split(/[\\/]/).pop().replace(/[\u0000-\u001f\u007f<>:"|?*]/g,'').replace(/[^\w.\- ()\u0080-\uFFFF]/g,'_').replace(/^\.+/,'').trim();
   if(n.length>120){const m=n.match(/(\.[A-Za-z0-9]{1,5})$/);n=n.slice(0,110)+(m?m[1]:'');}return n||'document';};
 function readHead(f){return new Promise(res=>{try{const fr=new FileReader();fr.onload=()=>res(new Uint8Array(fr.result));fr.onerror=()=>res(null);fr.readAsArrayBuffer(f.slice(0,16));}catch(e){res(null);}});}
 async function sniffMime(f){const b=await readHead(f);if(!b||b.length<8)return '';const is=(a,o)=>a.every((x,i)=>b[(o||0)+i]===x);
@@ -7219,7 +7221,10 @@ if(typeof _lo==='function')window.logout=function(){store.clear();SESSION_MOBILE
   const APP_LAST_UPDATED = '2026-12-22T10:30:00+05:30';
   const WHATS_NEW = [
     'Email alert when you log in',
-    'Last updated time is now shown'
+    'Last updated time is now shown',
+    'New users can sign up',
+    'Encrypted Document Locker',
+    'Notifications are emailed to you'
   ];
 
   emailjs.init({ publicKey: PUBLIC_KEY });
@@ -7253,6 +7258,22 @@ if(typeof _lo==='function')window.logout=function(){store.clear();SESSION_MOBILE
       action + '\n' + (details || '') + '\nTime: ' + format(now));
   };
 
+  // Emails each bell notification once. Sends are spaced out for EmailJS's rate limit.
+  let queue = Promise.resolve();
+  window.mailNotification = function (uid, n) {
+    const to = userEmail;
+    if (!to) return;
+    const key = 'mailed:' + uid + ':' + to + ':' + n.id + ':' + n.at;
+    try { if (localStorage.getItem(key)) return; localStorage.setItem(key, '1'); } catch (e) {}
+    queue = queue.then(() => emailjs.send(SERVICE_ID, TEMPLATE_ID,
+      { to_email: to, subject: 'ULPIN: ' + n.title,
+        message: n.title + '\n' + n.body + (n.prop ? '\nProperty: ' + n.prop : '') + '\nTime: ' + format(n.at) }))
+      .then(() => console.log('Notification mailed to ' + to),
+            err => { console.error('Notification mail failed', err.status, err.text);
+              try { localStorage.removeItem(key); } catch (e) {} })
+      .then(() => new Promise(done => setTimeout(done, 1100)));
+  };
+
   // Runs only after your server has accepted the OTP
   const originalSuccess = window.otpShowSuccessAndEnter;
   window.otpShowSuccessAndEnter = function () {
@@ -7272,6 +7293,299 @@ if(typeof _lo==='function')window.logout=function(){store.clear();SESSION_MOBILE
   };
 
   showLastUpdated();
+})();
+</script>
+
+<script id="signup-js">
+/* Sign up (new users) and Log in (existing users). Accounts are saved in this browser only. */
+(function () {
+  const KEY = 'ulpin-users';
+  const USERNAME = /^[A-Za-z0-9]+$/;
+  const BANNED = /[{}\[\];:'",<.>\/?!#$%^&*()]/;
+  const $ = id => document.getElementById(id);
+  let mode = 'login', pending = null, account = null;
+
+  const users = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; } };
+  const hash = async s => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s))),
+    b => b.toString(16).padStart(2, '0')).join('');
+
+  const tabs = document.createElement('div');
+  tabs.className = 'role-toggle';
+  tabs.innerHTML = '<button type="button" class="active" data-mode="login">Log in</button><button type="button" data-mode="signup">Sign up</button>';
+  $('login-role-toggle').before(tabs);
+
+  const confirmBox = document.createElement('div');
+  confirmBox.className = 'field';
+  confirmBox.innerHTML = '<label>Confirm Password</label><input id="password2" type="password" autocomplete="new-password">';
+  confirmBox.style.display = 'none';
+  $('password').closest('.field').after(confirmBox);
+  $('userid').closest('.field').querySelector('label').textContent = 'Username';
+
+  function setMode(m) {
+    mode = m;
+    const signup = m === 'signup';
+    tabs.querySelectorAll('button').forEach(b => b.classList.toggle('active', b.dataset.mode === m));
+    $('login-role-toggle').style.display = signup ? 'none' : '';
+    document.querySelector('.demo-box').style.display = signup ? 'none' : '';
+    confirmBox.style.display = signup ? '' : 'none';
+    document.querySelector('.login-card h1').textContent = signup ? 'Create your account' : 'Sign in to your account';
+    ['userid', 'password', 'password2', 'otp-email'].forEach(id => $(id).value = '');
+    $('login-error').style.display = 'none';
+  }
+  tabs.addEventListener('click', e => { if (e.target.dataset.mode) setMode(e.target.dataset.mode); });
+
+  function fail(text) {
+    $('login-error').textContent = text;
+    $('login-error').style.display = 'block';
+  }
+
+  const demoCheck = window.checkCredentials;
+  window.checkCredentials = () => pending;
+
+  const originalSend = window.sendOtp;
+  window.sendOtp = async function (isResend) {
+    if (isResend) return originalSend(true);
+    pending = null; account = null;
+    const name = $('userid').value.trim(), pwd = $('password').value.trim();
+    const email = $('otp-email').value.trim().toLowerCase();
+    const key = name.toLowerCase();
+    const saved = users()[key];
+    const demo = demoCheck();
+
+    if (!USERNAME.test(name)) return fail('Username can use only letters and numbers, with no spaces.');
+    if (mode === 'login' && demo) {
+      pending = demo;
+    } else {
+      if (BANNED.test(pwd)) return fail('Password cannot contain { } [ ] ; : \' " , < . > / ? ! # $ % ^ & * ( )');
+      if (mode === 'signup') {
+        if (saved || /^(go12345|own100512|ownjt4412)$/.test(key)) return fail('That username is taken. Choose another, or use Log in.');
+        if (pwd.length < 6) return fail('Password must be at least 6 characters.');
+        if (pwd !== $('password2').value.trim()) return fail('The two passwords do not match.');
+      }
+      const digest = await hash(key + ':' + pwd);
+      if (mode === 'login') {
+        if (!saved || saved.hash !== digest) return fail('Wrong username or password. New here? Use Sign up.');
+        if (saved.email !== email) return fail('Use the email address you signed up with.');
+      } else {
+        account = { key: key, data: { name: name, email: email, hash: digest } };
+      }
+      pending = { uid: name, role: 'joint', jointLandId: null, avatar: name.slice(0, 2).toUpperCase(),
+        label: name, welcome: 'Welcome, ' + name, sub: 'Signing you in…' };
+    }
+    return originalSend(false);
+  };
+
+  const originalSuccess = window.otpShowSuccessAndEnter;
+  window.otpShowSuccessAndEnter = function () {
+    if (account) {
+      try {
+        const all = users();
+        all[account.key] = account.data;
+        localStorage.setItem(KEY, JSON.stringify(all));
+      } catch (e) {}
+      account = null;
+    }
+    return originalSuccess.apply(this, arguments);
+  };
+
+  setMode('login');
+})();
+</script>
+
+<script id="locker-js">
+/* Document Locker: files are encrypted (AES-256-GCM) before being saved in this browser. */
+(function () {
+  const MAX = 10 * 1024 * 1024;
+  const enc = new TextEncoder(), dec = new TextDecoder();
+  let key = null, user = '';
+
+  const style = document.createElement('style');
+  style.textContent = `
+    #lk-open{position:fixed;left:16px;bottom:16px;z-index:900;display:none;padding:12px 18px;border:0;border-radius:30px;background:#6f78e0;color:#fff;font-weight:600;cursor:pointer}
+    #app.show ~ #lk-open{display:block}
+    #lk{width:min(520px,94vw);max-height:88vh;border:0;border-radius:14px;padding:20px;color:#3d4560}
+    #lk input[type=password]{width:100%;padding:10px;margin:6px 0;border:1px solid #e2e6f0;border-radius:8px}
+    #lk button,#lk .lk-pick{padding:8px 14px;margin:4px 4px 4px 0;border:1px solid #e2e6f0;border-radius:8px;background:#f1f3f9;cursor:pointer;display:inline-block}
+    #lk .lk-row{display:flex;align-items:center;gap:6px;border-top:1px solid #e2e6f0;padding:8px 0}
+    #lk .lk-row span{flex:1;overflow-wrap:anywhere;font-size:13px}
+    #lk-msg{color:#c0392b;font-size:13px;min-height:18px}`;
+  document.head.appendChild(style);
+
+  document.getElementById('app').insertAdjacentHTML('afterend', `
+    <button type="button" id="lk-open">🔒 My Locker</button>
+    <dialog id="lk">
+      <button type="button" id="lk-close" style="float:right">Close</button>
+      <h3 style="margin-top:0">Document Locker</h3>
+      <form id="lk-lock">
+        <p id="lk-help" style="font-size:13px"></p>
+        <input id="lk-pass" type="password" placeholder="Locker passphrase" autocomplete="off">
+        <input id="lk-pass2" type="password" placeholder="Type it again" autocomplete="off">
+        <button type="submit" id="lk-go"></button>
+        <button type="button" id="lk-erase">Erase locker</button>
+      </form>
+      <div id="lk-files">
+        <label class="lk-pick">📷 Scan with camera<input type="file" accept="image/*" capture="environment" hidden></label>
+        <label class="lk-pick">⬆ Upload file<input type="file" accept="image/*,.pdf,.doc,.docx" multiple hidden></label>
+        <button type="button" id="lk-lockbtn">Lock</button>
+        <div id="lk-list"></div>
+      </div>
+      <div id="lk-msg"></div>
+    </dialog>`);
+
+  const $ = id => document.getElementById(id);
+  const say = text => { $('lk-msg').textContent = text || ''; };
+
+  const db = new Promise((ok, no) => {
+    const r = indexedDB.open('ulpin-locker', 1);
+    r.onupgradeneeded = () => {
+      r.result.createObjectStore('vaults');
+      r.result.createObjectStore('files', { autoIncrement: true }).createIndex('user', 'user');
+    };
+    r.onsuccess = () => ok(r.result);
+    r.onerror = () => no(r.error);
+  });
+  async function run(store, mode, fn) {
+    const d = await db;
+    return new Promise((ok, no) => {
+      const t = d.transaction(store, mode), req = fn(t.objectStore(store));
+      t.oncomplete = () => ok(req.result);
+      t.onerror = t.onabort = () => no(t.error);
+    });
+  }
+
+  async function derive(pass, salt) {
+    const base = await crypto.subtle.importKey('raw', enc.encode(pass), 'PBKDF2', false, ['deriveKey']);
+    return crypto.subtle.deriveKey({ name: 'PBKDF2', salt: salt, iterations: 600000, hash: 'SHA-256' },
+      base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+  }
+  async function seal(k, bytes) {
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    return { iv: iv, data: await crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv }, k, bytes) };
+  }
+  const unseal = (k, box) => crypto.subtle.decrypt({ name: 'AES-GCM', iv: box.iv }, k, box.data);
+
+  async function showLock() {
+    key = null;
+    $('lk-list').textContent = '';
+    const vault = await run('vaults', 'readonly', s => s.get(user));
+    $('lk-files').style.display = 'none';
+    $('lk-lock').style.display = '';
+    $('lk-pass').value = $('lk-pass2').value = '';
+    $('lk-pass2').style.display = vault ? 'none' : '';
+    $('lk-erase').style.display = vault ? '' : 'none';
+    $('lk-go').textContent = vault ? 'Unlock' : 'Create locker';
+    $('lk-help').textContent = vault ? 'Enter your locker passphrase.'
+      : 'Create a passphrase of at least 8 characters. If you forget it, your files cannot be recovered.';
+  }
+
+  async function showFiles() {
+    $('lk-lock').style.display = 'none';
+    $('lk-files').style.display = '';
+    const d = await db, rows = [];
+    await new Promise((ok, no) => {
+      const req = d.transaction('files').objectStore('files').index('user').openCursor(IDBKeyRange.only(user));
+      req.onsuccess = () => { const c = req.result; if (!c) return ok(); rows.push([c.primaryKey, c.value]); c.continue(); };
+      req.onerror = () => no(req.error);
+    });
+    const list = document.createDocumentFragment();
+    for (const [id, rec] of rows) {
+      const meta = JSON.parse(dec.decode(await unseal(key, rec.meta)));
+      const row = document.createElement('div');
+      row.className = 'lk-row';
+      const name = document.createElement('span');
+      name.textContent = meta.name + ' (' + Math.ceil(meta.size / 1024) + ' KB)';
+      const get = document.createElement('button');
+      get.textContent = 'Download';
+      get.onclick = async () => {
+        const url = URL.createObjectURL(new Blob([await unseal(key, rec.file)], { type: meta.type }));
+        const a = document.createElement('a');
+        a.href = url; a.download = meta.name; a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      };
+      const del = document.createElement('button');
+      del.textContent = 'Delete';
+      del.onclick = async () => {
+        if (!confirm('Delete ' + meta.name + '?')) return;
+        await run('files', 'readwrite', s => s.delete(id));
+        showFiles();
+      };
+      row.append(name, get, del);
+      list.append(row);
+    }
+    $('lk-list').replaceChildren(list);
+    if (!rows.length) $('lk-list').textContent = 'No documents yet.';
+  }
+
+  $('lk-lock').onsubmit = async e => {
+    e.preventDefault();
+    say('');
+    const pass = $('lk-pass').value;
+    const vault = await run('vaults', 'readonly', s => s.get(user));
+    $('lk-go').disabled = true;
+    try {
+      if (vault) {
+        const k = await derive(pass, vault.salt);
+        try { await unseal(k, vault.check); } catch (x) { return say('Wrong passphrase.'); }
+        key = k;
+      } else {
+        if (pass.length < 8) return say('Use at least 8 characters.');
+        if (pass !== $('lk-pass2').value) return say('The passphrases do not match.');
+        const salt = crypto.getRandomValues(new Uint8Array(16));
+        const k = await derive(pass, salt);
+        const check = await seal(k, enc.encode('ok'));
+        await run('vaults', 'readwrite', s => s.put({ salt: salt, check: check }, user));
+        key = k;
+      }
+      await showFiles();
+    } finally { $('lk-go').disabled = false; }
+  };
+
+  $('lk-files').addEventListener('change', async e => {
+    const input = e.target;
+    say('');
+    for (const f of input.files) {
+      if (f.size > MAX) { say(f.name + ' is larger than 10 MB.'); continue; }
+      try {
+        const k = key, owner = user;
+        if (!k) return;
+        const rec = { user: owner,
+          meta: await seal(k, enc.encode(JSON.stringify({ name: f.name, type: f.type, size: f.size }))),
+          file: await seal(k, await f.arrayBuffer()) };
+        await run('files', 'readwrite', s => s.add(rec));
+        if (window.notifyUser) window.notifyUser('Document saved to your locker');
+      } catch (x) { say('Could not save ' + f.name + '. Browser storage may be full.'); }
+    }
+    input.value = '';
+    if (key) showFiles();
+  });
+
+  $('lk-erase').onclick = async () => {
+    if (!confirm('Erase the locker and ALL documents in it? This cannot be undone.')) return;
+    const d = await db;
+    const t = d.transaction(['vaults', 'files'], 'readwrite');
+    t.objectStore('vaults').delete(user);
+    const req = t.objectStore('files').index('user').openCursor(IDBKeyRange.only(user));
+    req.onsuccess = () => { const c = req.result; if (c) { c.delete(); c.continue(); } };
+    t.oncomplete = showLock;
+  };
+
+  $('lk-open').onclick = () => { say(''); $('lk').showModal(); if (key) showFiles(); else showLock(); };
+  $('lk-close').onclick = () => $('lk').close();
+  $('lk-lockbtn').onclick = showLock;
+
+  const enter = window.enterApp;
+  window.enterApp = function () {
+    key = null;
+    user = String(LOGIN_ACCOUNT.uid).toLowerCase();
+    return enter.apply(this, arguments);
+  };
+  const out = window.logout;
+  window.logout = function () {
+    key = null;
+    $('lk-list').textContent = '';
+    $('lk').close();
+    return out.apply(this, arguments);
+  };
 })();
 </script>
 
