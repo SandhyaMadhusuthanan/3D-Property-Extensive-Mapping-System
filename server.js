@@ -180,11 +180,14 @@ out center tags;
 }
 
 async function requestOverpass(query) {
+  // The former kumi endpoint has been renamed. Try current global instances
+  // sequentially; never fan out parallel requests to public community servers.
   const endpoints = [
-    'https://overpass-api.de/api/interpreter',
-    'https://overpass.kumi.systems/api/interpreter'
+    'https://overpass.private.coffee/api/interpreter',
+    'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
+    'https://overpass-api.de/api/interpreter'
   ];
-  let lastError;
+  const failures = [];
 
   for (const endpoint of endpoints) {
     const controller = new AbortController();
@@ -196,26 +199,43 @@ async function requestOverpass(query) {
         headers: {
           'content-type': 'application/x-www-form-urlencoded; charset=UTF-8',
           'accept': 'application/json',
-          'user-agent': 'ULPIN-Property-Mapping-Prototype/1.0'
+          'user-agent': 'ULPIN-Property-Mapping/1.1 (+https://threed-property-extensive-mapping-system-wr4u.onrender.com)'
         },
         body: 'data=' + encodeURIComponent(query),
         signal: controller.signal
       });
 
+      const responseText = await response.text();
+      const contentType = response.headers.get('content-type') || '';
+
       if (!response.ok) {
-        const detail = (await response.text()).slice(0, 300);
-        throw new Error(`Overpass returned HTTP ${response.status}: ${detail}`);
+        failures.push(`${new URL(endpoint).host}: HTTP ${response.status} ${responseText.slice(0, 180).replace(/\s+/g, ' ')}`);
+        continue;
       }
 
-      return await response.json();
+      let data;
+      try {
+        data = JSON.parse(responseText);
+      } catch (_parseError) {
+        failures.push(`${new URL(endpoint).host}: expected JSON but received ${contentType || 'unknown content type'}; ${responseText.slice(0, 180).replace(/\s+/g, ' ')}`);
+        continue;
+      }
+
+      if (!data || !Array.isArray(data.elements)) {
+        failures.push(`${new URL(endpoint).host}: JSON response did not contain an elements array`);
+        continue;
+      }
+
+      return data;
     } catch (error) {
-      lastError = error;
+      failures.push(`${new URL(endpoint).host}: ${error.name === 'AbortError' ? 'request timed out' : error.message}`);
     } finally {
       clearTimeout(timeout);
     }
   }
 
-  throw lastError || new Error('All OpenStreetMap data endpoints failed.');
+  const summary = failures.join(' | ').slice(0, 900);
+  throw new Error(`All Overpass endpoints failed. ${summary}`);
 }
 
 function normalizeOsmElement(element, originLat, originLng) {
