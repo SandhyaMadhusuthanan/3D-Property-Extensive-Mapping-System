@@ -4551,7 +4551,52 @@ function ensureSerenity3D(){
   if(!host) return;
   if(window.createSerenityThreeD && !serenity3D) serenity3D=window.createSerenityThreeD(host);
 }
-function open3DModal(){
+
+window.openMapBuilding3D = function(properties) {
+    const p = properties || {};
+
+    // Identify the selected building
+    const name =
+        p.name ||
+        p['name:en'] ||
+        'Selected Map Building';
+
+    const height = Number(
+        p.render_height || p.height || 0
+    );
+
+    const floors = Number(
+        p['building:levels'] || p.levels || 0
+    );
+
+    // Update the existing 3D modal
+    document.getElementById('modal3d-title').textContent =
+        name + ' — Architectural 3D Model';
+
+    document.getElementById('modal3d-sub').textContent =
+        'Selected directly from the ULPIN 3D map';
+
+    document.getElementById('modal3d-footprint').textContent =
+        'Map footprint';
+
+    document.getElementById('modal3d-height').textContent =
+        height ? height + ' m' : 'Not available';
+
+    document.getElementById('modal3d-floors').textContent =
+        floors ? floors + ' floors' : 'Not available';
+
+    document.getElementById('modal3d-parking').textContent =
+        'Not available';
+
+    // Open viewer automatically
+    document.getElementById('modal3d').classList.add('show');
+
+    requestAnimationFrame(() => {
+        ensureSerenity3D();
+    });
+};
+
+  function open3DModal(){
   const p=currentProp;
   document.getElementById('modal3d-title').textContent=p.name+' — Architectural 3D Model';
   document.getElementById('modal3d-sub').textContent='Fast closed exterior 3D • touch/mouse orbit • pinch/wheel zoom • full 360°';
@@ -8008,6 +8053,37 @@ function initializeULPINMap() {
                 }
             });
             buildingLayerAdded = true;
+          
+// Automatically open 3D viewer when a building is clicked
+ulpinMap.on('click', 'ulpin-3d-buildings', function(e) {
+
+    const feature = e.features && e.features[0];
+
+    if (!feature) return;
+
+    // Save the selected building and its actual geometry
+    window.ULPIN_SELECTED_MAP_BUILDING = {
+        id: feature.id,
+        properties: feature.properties || {},
+        geometry: feature.geometry,
+        coordinates: e.lngLat
+    };
+
+    // Open architectural viewer
+    window.openMapBuilding3D(
+        feature.properties || {}
+    );
+});
+
+// Show hand cursor over selectable buildings
+ulpinMap.on('mouseenter', 'ulpin-3d-buildings', function() {
+    ulpinMap.getCanvas().style.cursor = 'pointer';
+});
+
+ulpinMap.on('mouseleave', 'ulpin-3d-buildings', function() {
+    ulpinMap.getCanvas().style.cursor = '';
+});
+
         }
         ulpinMap.resize();
     });
