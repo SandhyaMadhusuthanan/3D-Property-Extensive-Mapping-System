@@ -7206,5 +7206,11 @@ if(typeof _lo==='function')window.logout=function(){store.clear();SESSION_MOBILE
 })();
 </script>
 
+<div id="last-updated" style="position:fixed;bottom:6px;right:10px;font-size:12px;color:#888;z-index:50"></div>
+<script>
+  const APP_LAST_UPDATED = '2026-12-22T10:30:00+05:30'; // change this on every edit
+  document.getElementById('last-updated').textContent =
+    'Last updated: ' + new Date(APP_LAST_UPDATED).toLocaleString('en-IN',{dateStyle:'medium',timeStyle:'short'});
+</script>
 </body>
 </html>
