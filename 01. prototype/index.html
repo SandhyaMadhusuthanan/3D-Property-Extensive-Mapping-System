@@ -7967,8 +7967,33 @@ document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.classList.c
 /* ---------- wrap existing functions (never replace their behaviour) ---------- */
 const _show=window.showPage;
 window.showPage=function(id){const r=_show.apply(this,arguments);apply();if(id==='overview')renderOverviewMap();render();return r;};
+
 const _enter=window.enterApp;
-window.enterApp=function(){seq++;loc={...DEF};msg=null;manual=false;busy=false;results=[];query='';orig.forEach((v,el)=>el.innerHTML=v);orig.clear();const r=_enter.apply(this,arguments);apply();render();return r;};
+
+window.enterApp=function(){
+    seq++;
+    loc={...DEF};
+    msg=null;
+    manual=false;
+    busy=false;
+    results=[];
+    query='';
+
+    orig.forEach((v,el)=>el.innerHTML=v);
+    orig.clear();
+
+    const r=_enter.apply(this,arguments);
+
+    apply();
+    render();
+
+    // Automatically detect GPS after login
+    setTimeout(function(){
+        detect();
+    }, 500);
+
+    return r;
+};
 const _nav=window.renderNavPlot;
 window.renderNavPlot=function(){
   _nav.apply(this,arguments);
