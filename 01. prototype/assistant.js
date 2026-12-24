@@ -68,21 +68,47 @@ This category is for a sale deed; the app has no separate "sale agreement" categ
 #ua input{flex:1;min-width:0;border:1px solid #cfd4e2;border-radius:10px;padding:10px;font:inherit;font-size:14px}`;
   document.head.appendChild(css);
   document.body.insertAdjacentHTML('beforeend', `<button id="ua-btn" type="button">💬 AI Assistant</button>
-<div id="ua" role="dialog" aria-label="AI Assistant"><header><b>Offline AI Assistant</b><button type="button" id="ua-clear">Clear</button><button type="button" id="ua-x" aria-label="Close">✕</button></header>
+<div id="ua" role="dialog" aria-label="AI Assistant"><header><b>Offline AI Assistant</b><button type="button" id="ua-voice">🔊</button><button type="button" id="ua-clear">Clear</button><button type="button" id="ua-x" aria-label="Close">✕</button></header>
 <div id="ua-log" aria-live="polite"></div><form><input aria-label="Your question" placeholder="Ask about this app..." autocomplete="off"><button>Send</button></form></div>`);
   const box = document.getElementById('ua'), log = document.getElementById('ua-log'), input = box.querySelector('input');
+  const tts = window.speechSynthesis, voiceBtn = document.getElementById('ua-voice');
+  let voiceOn = true;
+  const hush = () => { if (tts) tts.cancel(); };
+  const speak = text => {
+    if (!tts || !voiceOn) return;
+    hush();
+    // one line at a time: some browsers cut off long speech
+    text.replace(/→/g, ', then ').split('\n').filter(Boolean).forEach(line => {
+      const u = new SpeechSynthesisUtterance(line); u.lang = 'en-IN'; tts.speak(u);
+    });
+  };
+  const paint = () => { voiceBtn.textContent = voiceOn ? '🔊' : '🔇'; voiceBtn.setAttribute('aria-label', voiceOn ? 'Turn voice off' : 'Turn voice on'); };
+  voiceBtn.onclick = () => { voiceOn = !voiceOn; if (!voiceOn) hush(); paint(); };
+  if (!tts) voiceBtn.style.display = 'none';
+  paint();
   const say = (text, me) => {
     const d = document.createElement('div'); d.textContent = text; if (me) d.className = 'me';
     log.appendChild(d); log.scrollTop = me ? log.scrollHeight : d.offsetTop - log.offsetTop;
   };
   const reset = () => { log.textContent = ''; say('Hello! Ask me anything about this app.'); };
-  document.getElementById('ua-btn').onclick = () => { box.classList.toggle('open'); input.focus(); };
-  document.getElementById('ua-x').onclick = () => box.classList.remove('open');
-  document.getElementById('ua-clear').onclick = reset;
+  document.getElementById('ua-btn').onclick = () => { box.classList.toggle('open'); if (box.classList.contains('open')) input.focus(); else hush(); };
+  document.getElementById('ua-x').onclick = () => { box.classList.remove('open'); hush(); };
+  document.getElementById('ua-clear').onclick = () => { hush(); reset(); };
   box.querySelector('form').onsubmit = e => {
     e.preventDefault();
     const q = input.value.trim(); if (!q) return;
-    input.value = ''; say(q, true); say(answer(q));
+    input.value = ''; say(q, true); const a = answer(q); say(a); speak(a);
   };
   reset();
+
+  // Hide the assistant while the login / sign-up screen is showing
+  const login = document.getElementById('login-screen'), btn = document.getElementById('ua-btn');
+  let hidden = false;
+  const sync = () => {
+    const onLogin = !!login && login.getClientRects().length > 0;
+    btn.style.display = onLogin ? 'none' : '';
+    if (onLogin && !hidden) { box.classList.remove('open'); hush(); reset(); }
+    hidden = onLogin;
+  };
+  sync(); setInterval(sync, 300);
 })();
