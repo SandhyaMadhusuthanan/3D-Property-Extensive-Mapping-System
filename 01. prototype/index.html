@@ -8652,6 +8652,41 @@ initializeULPINMap();
   clearBtn.addEventListener('click', () => {
     localStorage.removeItem(STORAGE_KEY);
     initChat();
+    function syncChatbotVisibility() {
+    const loginEl = document.getElementById('login-screen');
+    const appEl = document.getElementById('app');
+
+    const loginVisible =
+      !!loginEl &&
+      getComputedStyle(loginEl).display !== 'none' &&
+      getComputedStyle(loginEl).visibility !== 'hidden';
+
+    const appVisible =
+      !!appEl &&
+      (appEl.classList.contains('show') || getComputedStyle(appEl).display !== 'none');
+
+    const shouldHide = loginVisible || !appVisible;
+    document.body.classList.toggle('ai-auth-hidden', shouldHide);
+
+    if (shouldHide) {
+      widget.classList.remove('open');
+    }
+  }
+
+  syncChatbotVisibility();
+
+  const authObserver = new MutationObserver(syncChatbotVisibility);
+  authObserver.observe(document.body, {
+    attributes: true,
+    subtree: true,
+    attributeFilter: ['class', 'style']
+  });
+
+  document.addEventListener('click', (e) => {
+    if (e.target.closest('.logout-link')) {
+      setTimeout(syncChatbotVisibility, 80);
+    }
+  });
   });
   engineSelect.addEventListener('change', () => {
     statusText.textContent =
