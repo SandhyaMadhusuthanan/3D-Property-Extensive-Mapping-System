@@ -724,6 +724,207 @@ app.post('/api/admin/official-applications/:id/decision', async (req, res) => {
   }
 });
 
+
+/* ------------------------------------------------------------------
+   AI LAND INTELLIGENCE
+   Real OSM footprints/land-use polygons + explicitly synthetic demo
+   properties for locations where mapped data is sparse.
+   OSM is not a cadastral/title/sale-status source.
+------------------------------------------------------------------- */
+const landIntelCache = new Map();
+const LAND_INTEL_MAX_RADIUS_KM = 5;
+
+function buildLandIntelQuery(lat, lng, radiusMeters) {
+  return `
+[out:json][timeout:45];
+(
+  way(around:${radiusMeters},${lat},${lng})["building"];
+  way(around:${radiusMeters},${lat},${lng})["landuse"~"^(allotments|greenfield|brownfield|residential|commercial|retail|farmland|meadow|grass|construction)$"];
+  relation(around:${radiusMeters},${lat},${lng})["building"];
+  relation(around:${radiusMeters},${lat},${lng})["landuse"~"^(allotments|greenfield|brownfield|residential|commercial|retail|farmland|meadow|grass|construction)$"];
+);
+out center tags geom;
+`;
+}
+
+function stableHash(text) {
+  return crypto.createHash('sha256').update(String(text)).digest().readUInt32BE(0);
+}
+
+function makeSyntheticDemo(query, lat, lng, radiusKm, count = 14) {
+  // Deterministic location-seeded examples. Never represent as real parcels.
+  let seed = stableHash(query.toLowerCase());
+  const rand = () => {
+    seed = (1664525 * seed + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+  const types = ['house', 'apartment', 'shop', 'complex', 'land'];
+  const names = {
+    house: ['Demo Independent House', 'Demo Villa', 'Demo Duplex'],
+    apartment: ['Demo Apartment Residence', 'Demo Flats Block', 'Demo Residential Tower'],
+    shop: ['Demo Street Shop', 'Demo Retail Unit'],
+    complex: ['Demo Commercial Complex', 'Demo Mixed-use Block'],
+    land: ['Demo Sample Plot', 'Demo Layout Parcel']
+  };
+  const spread = Math.max(0.12, Math.min(radiusKm * 0.62, 1.8));
+  const cosLat = Math.max(0.2, Math.cos(lat * Math.PI / 180));
+  return Array.from({ length: count }, (_, i) => {
+    const type = types[Math.floor(rand() * types.length)];
+    const dLat = (rand() - 0.5) * 2 * spread / 111;
+    const dLng = (rand() - 0.5) * 2 * spread / (111 * cosLat);
+    const width = 9 + rand() * 19;
+    const depth = 10 + rand() * 23;
+    const floors = type === 'house' ? 1 + Math.floor(rand() * 3)
+      : type === 'apartment' ? 3 + Math.floor(rand() * 9)
+      : type === 'complex' ? 2 + Math.floor(rand() * 5)
+      : type === 'shop' ? 1 + Math.floor(rand() * 2) : 0;
+    const status = type === 'land' ? 'Unverified demo plot' : 'Demo building';
+    return {
+      id: `DEMO-${stableHash(query).toString(16).toUpperCase()}-${String(i + 1).padStart(3, '0')}`,
+      name: names[type][Math.floor(rand() * names[type].length)] + ` ${i + 1}`,
+      category: type,
+      lat: lat + dLat,
+      lng: lng + dLng,
+      levels: floors,
+      heightM: floors ? floors * 3.2 : 0,
+      footprint: [
+        [lng + dLng, lat + dLat],
+        [lng + dLng + width / (111000 * cosLat), lat + dLat],
+        [lng + dLng + width / (111000 * cosLat), lat + dLat + depth / 111000],
+        [lng + dLng, lat + dLat + depth / 111000]
+      ],
+      footprintM: { width: Number(width.toFixed(1)), depth: Number(depth.toFixed(1)) },
+      dataOrigin: 'synthetic-demo',
+      dataLabel: 'SIMULATED DEMO — NOT A REAL PROPERTY',
+      ownershipStatus: 'unknown',
+      saleStatus: 'unknown',
+      vacancyStatus: 'not assessed',
+      layoutStatus: 'AI-generated estimated layout',
+      estimatedValueINR: Math.round((800000 + rand() * 8500000) / 10000) * 10000,
+      address: query,
+      source: 'ULPIN synthetic demo generator'
+    };
+  });
+}
+
+function normalizeLandIntelElement(el, originLat, originLng) {
+  const tags = el.tags || {};
+  const center = el.center || (el.geometry && el.geometry.length
+    ? { lat: el.geometry.reduce((s, p) => s + p.lat, 0) / el.geometry.length,
+        lon: el.geometry.reduce((s, p) => s + p.lon, 0) / el.geometry.length }
+    : null);
+  if (!center || !Number.isFinite(Number(center.lat)) || !Number.isFinite(Number(center.lon))) return null;
+  const geometry = Array.isArray(el.geometry)
+    ? el.geometry.filter(p => Number.isFinite(p.lat) && Number.isFinite(p.lon))
+        .map(p => [p.lon, p.lat])
+    : [];
+  const isBuilding = Boolean(tags.building);
+  const landuse = String(tags.landuse || '').toLowerCase();
+  const building = String(tags.building || '').toLowerCase();
+  let category = 'building';
+  if (tags.shop || building === 'retail') category = 'shop';
+  else if (building === 'apartments' || building === 'residential' && Number(tags['building:levels'] || 1) > 2) category = 'apartment';
+  else if (building === 'house' || building === 'detached' || building === 'bungalow' || building === 'terrace' || building === 'semidetached_house') category = 'house';
+  else if (building === 'commercial' || building === 'industrial' || building === 'office') category = 'complex';
+  else if (!isBuilding) category = 'land';
+  const levels = Math.max(0, Math.min(60, Number.parseInt(tags['building:levels'] || tags.levels || (category === 'house' ? 1 : 2), 10) || 0));
+  return {
+    id: `OSM-${el.type}-${el.id}`,
+    name: tags.name || tags['addr:housename'] || (category === 'land' ? `Mapped ${landuse || 'land-use'} area` : `${category[0].toUpperCase()}${category.slice(1)} building`),
+    category,
+    lat: Number(center.lat),
+    lng: Number(center.lon),
+    levels,
+    heightM: Number.parseFloat(tags.height || tags['building:height'] || '') || (levels ? levels * 3.2 : 0),
+    footprint: geometry,
+    footprintM: null,
+    dataOrigin: 'openstreetmap',
+    dataLabel: 'REAL MAPPED FEATURE — OSM',
+    ownershipStatus: 'not provided by OSM',
+    saleStatus: 'unknown',
+    vacancyStatus: category === 'land' && ['greenfield','brownfield'].includes(landuse)
+      ? 'mapped land-use; vacancy not verified' : 'not assessed',
+    layoutStatus: isBuilding ? 'AI-generated estimated layout unless verified plans supplied' : 'not applicable',
+    address: [tags['addr:housenumber'], tags['addr:street'], tags['addr:suburb'], tags['addr:city']].filter(Boolean).join(', '),
+    source: 'OpenStreetMap',
+    sourceUrl: `https://www.openstreetmap.org/${el.type}/${el.id}`,
+    tags
+  };
+}
+
+app.get('/api/land-intelligence', nearbyLimiter, async (req, res) => {
+  const q = String(req.query.q || '').trim().slice(0, 140);
+  const radiusKm = Number(req.query.radiusKm || 1.5);
+  if (q.length < 3 || !Number.isFinite(radiusKm) || radiusKm < 0.3 || radiusKm > LAND_INTEL_MAX_RADIUS_KM) {
+    return res.status(400).json({ success: false, message: 'Enter a location and choose a radius from 0.3 to 5 km.' });
+  }
+  const cacheKey = `${q.toLowerCase()}|${radiusKm}`;
+  const cached = landIntelCache.get(cacheKey);
+  if (cached && Date.now() - cached.at < 5 * 60 * 1000) return res.json({ ...cached.data, cached: true });
+
+  try {
+    const geoResponse = await fetch(
+      'https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q=' + encodeURIComponent(q),
+      { headers: { 'user-agent': 'ULPIN-Land-Intelligence/1.0 (property mapping prototype)' }, signal: AbortSignal.timeout(15000) }
+    );
+    if (!geoResponse.ok) throw new Error(`Geocoding failed: HTTP ${geoResponse.status}`);
+    const [hit] = await geoResponse.json();
+    if (!hit) return res.status(404).json({ success: false, message: 'Location not found. Try a more specific locality, city and state.' });
+    const lat = Number(hit.lat), lng = Number(hit.lon);
+    const osm = await requestOverpass(buildLandIntelQuery(lat, lng, Math.round(radiusKm * 1000)));
+    const seen = new Set();
+    const realFeatures = [];
+    for (const el of osm.elements || []) {
+      const id = `${el.type}/${el.id}`;
+      if (seen.has(id)) continue;
+      seen.add(id);
+      const item = normalizeLandIntelElement(el, lat, lng);
+      if (!item) continue;
+      const d = distanceKm(lat, lng, item.lat, item.lng);
+      if (d <= radiusKm && (item.footprint.length >= 3 || item.category === 'land')) {
+        item.distanceKm = Number(d.toFixed(2));
+        realFeatures.push(item);
+      }
+      if (realFeatures.length >= 650) break;
+    }
+    const demo = makeSyntheticDemo(q, lat, lng, radiusKm, Math.max(10, Math.min(24, 24 - Math.min(realFeatures.length, 14))));
+    for (const item of demo) {
+      item.distanceKm = Number(distanceKm(lat, lng, item.lat, item.lng).toFixed(2));
+    }
+    const features = [...realFeatures, ...demo].sort((a,b) => a.distanceKm - b.distanceKm);
+    const counts = {
+      realMapped: realFeatures.length,
+      syntheticDemo: demo.length,
+      buildings: features.filter(x => ['house','apartment','shop','complex','building'].includes(x.category)).length,
+      mappedLandUseAreas: realFeatures.filter(x => x.category === 'land').length,
+      potentialVacantLand: realFeatures.filter(x => x.category === 'land' && /greenfield|brownfield/.test(String(x.tags?.landuse || ''))).length,
+      verifiedUnsold: 0
+    };
+    const data = {
+      success: true, query: q, location: hit.display_name, center: { lat, lng }, radiusKm,
+      generatedAt: new Date().toISOString(), counts, features,
+      notices: [
+        'OpenStreetMap features are mapped features, not official cadastral parcels or proof of ownership.',
+        'Vacant-looking or greenfield/brownfield land is only a candidate for field/record verification.',
+        'No property is marked verified unsold: that requires authorized land-title and transaction/listing data.',
+        'Synthetic demo buildings and plots are fictional and must not be used as real property records.'
+      ],
+      attribution: '© OpenStreetMap contributors'
+    };
+    landIntelCache.set(cacheKey, { at: Date.now(), data });
+    if (landIntelCache.size > 40) landIntelCache.delete(landIntelCache.keys().next().value);
+    return res.json(data);
+  } catch (error) {
+    console.error('Land intelligence lookup failed:', error.message);
+    return res.status(502).json({
+      success: false,
+      message: 'Could not retrieve map data right now. Please retry shortly.',
+      detail: process.env.NODE_ENV === 'development' ? error.message : undefined
+    });
+  }
+});
+
+
 // Simple backend health check.
 app.get('/api/health', (_req, res) => {
   res.json({
