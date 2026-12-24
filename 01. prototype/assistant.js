@@ -69,13 +69,14 @@ This category is for a sale deed; the app has no separate "sale agreement" categ
   document.head.appendChild(css);
   document.body.insertAdjacentHTML('beforeend', `<button id="ua-btn" type="button">💬 AI Assistant</button>
 <div id="ua" role="dialog" aria-label="AI Assistant"><header><b>Offline AI Assistant</b><button type="button" id="ua-voice">🔊</button><button type="button" id="ua-clear">Clear</button><button type="button" id="ua-x" aria-label="Close">✕</button></header>
-<div id="ua-log" aria-live="polite"></div><form><input aria-label="Your question" placeholder="Ask about this app..." autocomplete="off"><button>Send</button></form></div>`);
+<div id="ua-log" aria-live="polite"></div><form><input aria-label="Your question" placeholder="Ask about this app..." autocomplete="off"><button type="button" id="ua-mic" aria-label="Ask by voice" title="Ask by voice">🎤</button><button>Send</button></form></div>`);
   const box = document.getElementById('ua'), log = document.getElementById('ua-log'), input = box.querySelector('input');
   const tts = window.speechSynthesis, voiceBtn = document.getElementById('ua-voice');
-  let voiceOn = true;
+  let voiceOn = false, rec = null;
   const hush = () => { if (tts) tts.cancel(); };
-  const speak = text => {
-    if (!tts || !voiceOn) return;
+  const stopAll = () => { hush(); if (rec) rec.abort(); };
+  const speak = (text, spoken) => {
+    if (!tts || !(voiceOn || spoken)) return;
     hush();
     // one line at a time: some browsers cut off long speech
     text.replace(/→/g, ', then ').split('\n').filter(Boolean).forEach(line => {
@@ -91,13 +92,38 @@ This category is for a sale deed; the app has no separate "sale agreement" categ
     log.appendChild(d); log.scrollTop = me ? log.scrollHeight : d.offsetTop - log.offsetTop;
   };
   const reset = () => { log.textContent = ''; say('Hello! Ask me anything about this app.'); };
-  document.getElementById('ua-btn').onclick = () => { box.classList.toggle('open'); if (box.classList.contains('open')) input.focus(); else hush(); };
-  document.getElementById('ua-x').onclick = () => { box.classList.remove('open'); hush(); };
-  document.getElementById('ua-clear').onclick = () => { hush(); reset(); };
+  document.getElementById('ua-btn').onclick = () => { box.classList.toggle('open'); if (box.classList.contains('open')) input.focus(); else stopAll(); };
+  document.getElementById('ua-x').onclick = () => { box.classList.remove('open'); stopAll(); };
+  document.getElementById('ua-clear').onclick = () => { stopAll(); reset(); };
+  const ask = (q, spoken) => {
+    hush();
+    say(q, true); const a = answer(q); say(a); speak(a, spoken);
+  };
   box.querySelector('form').onsubmit = e => {
     e.preventDefault();
     const q = input.value.trim(); if (!q) return;
-    input.value = ''; say(q, true); const a = answer(q); say(a); speak(a);
+    input.value = ''; ask(q);
+  };
+
+  // Voice questions: click the mic, speak, and the reply is read aloud
+  const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const mic = document.getElementById('ua-mic');
+  const idle = () => { rec = null; mic.textContent = '🎤'; input.placeholder = 'Ask about this app...'; };
+  mic.onclick = () => {
+    if (!Recognition) return say('Voice questions are not supported in this browser. Try Chrome or Edge, or type your question.');
+    if (rec) return rec.stop();
+    hush();
+    const r = new Recognition(); r.lang = 'en-IN';
+    r.onresult = e => { if (rec === r) ask(e.results[0][0].transcript, true); };
+    r.onerror = e => {
+      if (e.error === 'aborted') return;
+      say(e.error === 'not-allowed' ? 'Please allow microphone access in your browser, then click the mic again.'
+        : e.error === 'network' ? 'Voice recognition needs an internet connection. You can type your question instead.'
+        : "I couldn't hear that. Click the mic and try again.");
+    };
+    r.onend = () => { if (rec === r) idle(); };
+    try { r.start(); rec = r; mic.textContent = '⏹'; input.placeholder = 'Listening...'; }
+    catch (err) { idle(); }
   };
   reset();
 
@@ -107,7 +133,7 @@ This category is for a sale deed; the app has no separate "sale agreement" categ
   const sync = () => {
     const onLogin = !!login && login.getClientRects().length > 0;
     btn.style.display = onLogin ? 'none' : '';
-    if (onLogin && !hidden) { box.classList.remove('open'); hush(); reset(); }
+    if (onLogin && !hidden) { box.classList.remove('open'); stopAll(); reset(); }
     hidden = onLogin;
   };
   sync(); setInterval(sync, 300);
