@@ -3,6 +3,7 @@ require('dotenv').config();
 const express = require('express');
 const path = require('path');
 const crypto = require('crypto');
+const fs = require('fs/promises');
 const rateLimit = require('express-rate-limit');
 
 const app = express();
@@ -478,7 +479,6 @@ app.post('/api/otp/verify', verifyLimiter, (req, res) => {
 });
 
 /* Type a place name: find it, fetch its mapped data and save it automatically. */
-const fs = require('fs/promises');
 const PLACES_DIR = path.join(__dirname, 'place-data');
 
 app.get('/api/place', nearbyLimiter, async (req, res) => {
@@ -526,6 +526,204 @@ app.get('/api/place', nearbyLimiter, async (req, res) => {
   }
 });
 
+
+/* ------------------------------------------------------------------
+   GOVERNMENT OFFICIAL REGISTRATION AND ADMIN APPROVAL
+   OFFICIAL_REGISTRY_JSON is a server-only allow-list of valid official
+   employee IDs, departments, official emails and unique invitation codes.
+   Pending applications and decisions are persisted under DATA_DIR.
+------------------------------------------------------------------- */
+
+const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
+const OFFICIAL_STORE_FILE = path.join(DATA_DIR, 'official-applications.json');
+const officialApplyLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  limit: 5,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false
+});
+
+async function readOfficialApplications() {
+  try {
+    const parsed = JSON.parse(await fs.readFile(OFFICIAL_STORE_FILE, 'utf8'));
+    return Array.isArray(parsed) ? parsed : [];
+  } catch (error) {
+    if (error.code === 'ENOENT') return [];
+    throw error;
+  }
+}
+
+async function writeOfficialApplications(records) {
+  await fs.mkdir(DATA_DIR, { recursive: true });
+  const tempFile = OFFICIAL_STORE_FILE + '.tmp';
+  await fs.writeFile(tempFile, JSON.stringify(records, null, 2), { mode: 0o600 });
+  await fs.rename(tempFile, OFFICIAL_STORE_FILE);
+}
+
+function normalizeEmployeeId(value) {
+  return String(value || '').trim().toUpperCase();
+}
+
+function safeEqualText(a, b) {
+  const left = Buffer.from(String(a || ''), 'utf8');
+  const right = Buffer.from(String(b || ''), 'utf8');
+  return left.length === right.length && left.length > 0 &&
+    crypto.timingSafeEqual(left, right);
+}
+
+function getOfficialRegistry() {
+  try {
+    const registry = JSON.parse(process.env.OFFICIAL_REGISTRY_JSON || '[]');
+    return Array.isArray(registry) ? registry : [];
+  } catch (_) {
+    return [];
+  }
+}
+
+function adminAuthorized(req) {
+  const expected = process.env.ADMIN_APPROVAL_TOKEN;
+  const supplied = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+  return Boolean(expected && supplied && safeEqualText(expected, supplied));
+}
+
+app.post('/api/official/apply', officialApplyLimiter, async (req, res) => {
+  const fullName = String(req.body?.fullName || '').trim().slice(0, 100);
+  const username = String(req.body?.username || '').trim().slice(0, 32);
+  const email = normalizeEmail(req.body?.email);
+  const employeeId = normalizeEmployeeId(req.body?.employeeId);
+  const department = String(req.body?.department || '').trim().slice(0, 100);
+  const designation = String(req.body?.designation || '').trim().slice(0, 100);
+  const invitationCode = String(req.body?.invitationCode || '').trim();
+
+  if (!fullName || !username || !validEmail(email) || !employeeId ||
+      !department || !designation || !invitationCode) {
+    return res.status(400).json({
+      success: false,
+      message: 'Complete all Government Official verification fields.'
+    });
+  }
+
+  const match = getOfficialRegistry().find(entry =>
+    normalizeEmployeeId(entry.employeeId) === employeeId &&
+    normalizeEmail(entry.email) === email &&
+    String(entry.department || '').trim().toLowerCase() === department.toLowerCase() &&
+    safeEqualText(entry.invitationCode, invitationCode)
+  );
+
+  if (!match) {
+    return res.status(403).json({
+      success: false,
+      message: 'Official verification failed. Check the employee ID, department, government email and invitation code with your administrator.'
+    });
+  }
+
+  try {
+    const records = await readOfficialApplications();
+    const existing = records.find(record => record.employeeId === employeeId);
+    if (existing) {
+      if (existing.status === 'approved') {
+        return res.json({ success: true, status: 'approved', message: 'This official account is already approved.' });
+      }
+      if (existing.status === 'pending') {
+        return res.json({ success: true, status: 'pending', message: 'Your application is already awaiting administrator approval.' });
+      }
+      return res.status(409).json({
+        success: false,
+        message: 'A previous application for this employee ID was rejected. Contact the administrator.'
+      });
+    }
+
+    const application = {
+      id: crypto.randomUUID(),
+      fullName,
+      username,
+      email,
+      employeeId,
+      department,
+      designation,
+      status: 'pending',
+      submittedAt: new Date().toISOString(),
+      reviewedAt: null
+    };
+    records.push(application);
+    await writeOfficialApplications(records);
+
+    return res.status(201).json({
+      success: true,
+      status: 'pending',
+      message: 'Official details verified. Your application is awaiting administrator approval.'
+    });
+  } catch (error) {
+    console.error('Could not save official application:', error.message);
+    return res.status(500).json({
+      success: false,
+      message: 'Could not save your application. Please try again later.'
+    });
+  }
+});
+
+app.post('/api/official/status', verifyLimiter, async (req, res) => {
+  const employeeId = normalizeEmployeeId(req.body?.employeeId);
+  const email = normalizeEmail(req.body?.email);
+  if (!employeeId || !validEmail(email)) {
+    return res.status(400).json({ success: false, message: 'Employee ID and registered email are required.' });
+  }
+
+  try {
+    const records = await readOfficialApplications();
+    const record = records.find(item =>
+      item.employeeId === employeeId && item.email === email
+    );
+    if (!record) {
+      return res.status(404).json({ success: false, message: 'No official application was found for this account.' });
+    }
+    return res.json({ success: true, status: record.status });
+  } catch (error) {
+    console.error('Could not read official status:', error.message);
+    return res.status(500).json({ success: false, message: 'Could not check approval status.' });
+  }
+});
+
+app.get('/api/admin/official-applications', async (req, res) => {
+  if (!adminAuthorized(req)) {
+    return res.status(401).json({ success: false, message: 'Administrator authorization required.' });
+  }
+  try {
+    const records = await readOfficialApplications();
+    return res.json({
+      success: true,
+      applications: records.filter(record => record.status === 'pending')
+    });
+  } catch (error) {
+    console.error('Could not list official applications:', error.message);
+    return res.status(500).json({ success: false, message: 'Could not load applications.' });
+  }
+});
+
+app.post('/api/admin/official-applications/:id/decision', async (req, res) => {
+  if (!adminAuthorized(req)) {
+    return res.status(401).json({ success: false, message: 'Administrator authorization required.' });
+  }
+  const decision = String(req.body?.decision || '').toLowerCase();
+  if (!['approved', 'rejected'].includes(decision)) {
+    return res.status(400).json({ success: false, message: 'Decision must be approved or rejected.' });
+  }
+  try {
+    const records = await readOfficialApplications();
+    const record = records.find(item => item.id === req.params.id);
+    if (!record) {
+      return res.status(404).json({ success: false, message: 'Application not found.' });
+    }
+    record.status = decision;
+    record.reviewedAt = new Date().toISOString();
+    await writeOfficialApplications(records);
+    return res.json({ success: true, status: record.status, employeeId: record.employeeId });
+  } catch (error) {
+    console.error('Could not update official application:', error.message);
+    return res.status(500).json({ success: false, message: 'Could not update application.' });
+  }
+});
+
 // Simple backend health check.
 app.get('/api/health', (_req, res) => {
   res.json({
@@ -536,7 +734,9 @@ app.get('/api/health', (_req, res) => {
       process.env.BREVO_SENDER_NAME
     ),
     nearbyData: 'OpenStreetMap / Overpass API',
-    nearbyRadiusKm: NEARBY_RADIUS_MAX_KM
+    nearbyRadiusKm: NEARBY_RADIUS_MAX_KM,
+    officialRegistryConfigured: getOfficialRegistry().length > 0,
+    officialApprovalStorage: 'server-side file store'
   });
 });
 
