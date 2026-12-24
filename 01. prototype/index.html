@@ -5789,11 +5789,40 @@ async function downloadAreaReportWord(){
   }
 }
 
+
 function initAll(){
+
+  // Render all sample property records immediately.
+  // This ensures the category pages populate first.
+  renderLists();
+
+  // Initialize the remaining dashboard components.
   initAreaSelect();
   renderOverviewMap();
-  renderLists();
   buildSearchIndex();
+
+  document.getElementById('dash-map').innerHTML = `
+    <div class="aerial-stage">
+      <div class="map-wrap">
+        ${aerialSceneSVG('fairlands', 780, 300, null, {callout:true})}
+      </div>
+      <div class="aerial-toolbar">
+        <div class="abtn">+</div>
+        <div class="abtn">–</div>
+        <div class="abtn">🧭</div>
+      </div>
+      <div class="aerial-badge">🛰️ Overall View</div>
+      <div class="aerial-minimap">
+        ${minimapSVG('fairlands',240,160)}
+      </div>
+    </div>`;
+
+  initNavSelect();
+  renderNavPlot();
+  renderAreaReportCards();
+
+  // Keep the remaining original initialization code here.
+}
   document.getElementById('dash-map').innerHTML = `
     <div class="aerial-stage">
       <div class="map-wrap">${aerialSceneSVG('fairlands', 780, 300, null, {callout:true})}</div>
