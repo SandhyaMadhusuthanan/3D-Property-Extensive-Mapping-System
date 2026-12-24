@@ -555,6 +555,13 @@
     transform:translateZ(14px);opacity:.9;
   }
 
+
+  #signup-role-panel{position:relative;z-index:5;pointer-events:auto;}
+  #signup-role-panel .field{position:relative;z-index:6;}
+  #signup-role-panel input,#signup-role-panel select{width:100%;min-height:44px;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:11px 12px;color:var(--ink);font:inherit;pointer-events:auto;}
+  #account-mode-tabs{position:relative;z-index:10;pointer-events:auto;}
+  #account-mode-tabs button,#otp-send-btn{pointer-events:auto;cursor:pointer;}
+
 </style>
 
 
@@ -833,12 +840,8 @@ html body .gm-card.read .gm-from,html body .gm-card.read .gm-sub{font-weight:400
     <h1>Sign in to your account</h1>
     <p class="sub">View ownership, tenancy, lease and 3D building records for your area</p>
 
-    <!-- Role applies to whichever login method (password or OTP) is selected below -->
-    <div class="role-toggle" id="login-role-toggle">
-      <button type="button" class="active" data-role="official">Government Official</button>
-      <button type="button" data-role="owner">Property Owner / Citizen</button>
-      <button type="button" data-role="joint">Joint Owner</button>
-    </div>
+    <!-- Role is selected during Sign Up. Existing users are identified by their account. -->
+    <div id="login-role-toggle" style="display:none" aria-hidden="true"></div>
 
     <!-- ===== STEP 1: User ID + Password + Mobile number ===== -->
     <div id="otp-step-mobile">
@@ -884,7 +887,7 @@ html body .gm-card.read .gm-from,html body .gm-card.read .gm-sub{font-weight:400
     <div class="demo-box">
       Prototype account access — choose a role and use the sample User ID and password below. Email OTP verification is sent through the configured ULPIN backend; use an email inbox you can access. The demo account credentials are still checked locally in this prototype and are not connected to a production user database.<br><br>
       <b>Government Official</b> — User ID <b>GO12345</b> · Password <b>demo@1234</b> — sees every record in full, nothing hidden.<br>
-      <b>Owner / Citizen</b> — User ID <b>OWN100512</b> · Password <b>owner@1234</b> — sees only their own property's full details, plus vacant/sold status on everything else.<br>
+      <b>Individual Owner</b> — User ID <b>OWN100512</b> · Password <b>owner@1234</b> — sees only their own property's full details, plus vacant/sold status on everything else.<br>
       <b>Joint Ownership Member</b> — User ID <b>OWNJT4412</b> · Password <b>joint@1234</b> — logs in as Mr. Rajesh Kumar, a member of "Palm Grove Joint Farmland". Sees full member/share/price details for that one land only; every other joint land and property stays private.
     </div>
 
@@ -5789,40 +5792,11 @@ async function downloadAreaReportWord(){
   }
 }
 
-
 function initAll(){
-
-  // Render all sample property records immediately.
-  // This ensures the category pages populate first.
-  renderLists();
-
-  // Initialize the remaining dashboard components.
   initAreaSelect();
   renderOverviewMap();
+  renderLists();
   buildSearchIndex();
-
-  document.getElementById('dash-map').innerHTML = `
-    <div class="aerial-stage">
-      <div class="map-wrap">
-        ${aerialSceneSVG('fairlands', 780, 300, null, {callout:true})}
-      </div>
-      <div class="aerial-toolbar">
-        <div class="abtn">+</div>
-        <div class="abtn">–</div>
-        <div class="abtn">🧭</div>
-      </div>
-      <div class="aerial-badge">🛰️ Overall View</div>
-      <div class="aerial-minimap">
-        ${minimapSVG('fairlands',240,160)}
-      </div>
-    </div>`;
-
-  initNavSelect();
-  renderNavPlot();
-  renderAreaReportCards();
-
-  // Keep the remaining original initialization code here.
-}
   document.getElementById('dash-map').innerHTML = `
     <div class="aerial-stage">
       <div class="map-wrap">${aerialSceneSVG('fairlands', 780, 300, null, {callout:true})}</div>
@@ -7404,97 +7378,344 @@ if(typeof _lo==='function')window.logout=function(){store.clear();SESSION_MOBILE
 </script>
 
 <script id="signup-js">
-/* Sign up (new users) and Log in (existing users). Accounts are saved in this browser only. */
+/*
+ * ULPIN sign-up and login.
+ * Individual/joint prototype accounts are stored in this browser.
+ * Government applications are checked by the server and require admin approval.
+ */
 (function () {
+  'use strict';
   const KEY = 'ulpin-users';
-  const USERNAME = /^[A-Za-z0-9]+$/;
-  const BANNED = /[{}\[\];:'",<.>\/?!#$%^&*()]/;
+  const USERNAME = /^[A-Za-z0-9_-]{4,32}$/;
+  const BANNED = /[{}\[\];:'",<>\/?!#$%^&*()]/;
   const $ = id => document.getElementById(id);
   let mode = 'login', pending = null, account = null;
 
-  const users = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; } };
-  const hash = async s => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s))),
-    b => b.toString(16).padStart(2, '0')).join('');
+  const users = () => {
+    try { return JSON.parse(localStorage.getItem(KEY)) || {}; }
+    catch (_) { return {}; }
+  };
+  const hash = async value => Array.from(
+    new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value))),
+    b => b.toString(16).padStart(2, '0')
+  ).join('');
+  const validEmail = value => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(value || '').trim());
 
+  // Create a separate Log in / Sign up switch.
   const tabs = document.createElement('div');
   tabs.className = 'role-toggle';
-  tabs.innerHTML = '<button type="button" class="active" data-mode="login">Log in</button><button type="button" data-mode="signup">Sign up</button>';
+  tabs.id = 'account-mode-tabs';
+  tabs.innerHTML =
+    '<button type="button" class="active" data-mode="login">Log in</button>' +
+    '<button type="button" data-mode="signup">Sign up</button>';
   $('login-role-toggle').before(tabs);
+
+  // Add role-specific registration fields. The role dropdown appears only in Sign up.
+  const signupPanel = document.createElement('div');
+  signupPanel.id = 'signup-role-panel';
+  signupPanel.style.display = 'none';
+  signupPanel.innerHTML = `
+    <div class="field">
+      <label for="signup-fullname">Full name</label>
+      <input id="signup-fullname" type="text" maxlength="100" autocomplete="name" placeholder="Enter your full name">
+    </div>
+    <div class="field">
+      <label for="signup-role">Account type</label>
+      <select id="signup-role" class="signup-select">
+        <option value="owner">Individual Owner</option>
+        <option value="joint">Joint Owner</option>
+        <option value="official">Government Official</option>
+      </select>
+      <div class="field-hint">Choose the role that matches your identity.</div>
+    </div>
+    <div id="signup-owner-fields">
+      <div class="field">
+        <label for="signup-owner-ulpin">Property ULPIN (optional)</label>
+        <input id="signup-owner-ulpin" type="text" maxlength="40" placeholder="Enter your property ULPIN, if available">
+      </div>
+    </div>
+    <div id="signup-joint-fields" style="display:none">
+      <div class="field">
+        <label for="signup-joint-ulpin">Joint property ULPIN</label>
+        <input id="signup-joint-ulpin" type="text" maxlength="40" placeholder="Enter the jointly owned property's ULPIN">
+      </div>
+      <div class="field">
+        <label for="signup-share">Ownership share (optional)</label>
+        <input id="signup-share" type="text" maxlength="30" placeholder="e.g. 25%">
+      </div>
+    </div>
+    <div id="signup-official-fields" style="display:none">
+      <div class="field">
+        <label for="signup-employee-id">Government Employee ID</label>
+        <input id="signup-employee-id" type="text" maxlength="40" autocomplete="off" placeholder="Enter your official employee ID">
+      </div>
+      <div class="field">
+        <label for="signup-department">Department</label>
+        <input id="signup-department" type="text" maxlength="100" placeholder="e.g. Revenue Department">
+      </div>
+      <div class="field">
+        <label for="signup-designation">Designation</label>
+        <input id="signup-designation" type="text" maxlength="100" placeholder="Enter your designation">
+      </div>
+      <div class="field">
+        <label for="signup-official-email">Official government email</label>
+        <input id="signup-official-email" type="email" maxlength="254" placeholder="name@department.gov.in">
+      </div>
+      <div class="field">
+        <label for="signup-invite-code">Unique official invitation code</label>
+        <input id="signup-invite-code" type="password" maxlength="100" autocomplete="off" placeholder="Provided by your department administrator">
+      </div>
+      <div class="field-hint" style="margin:-5px 0 14px">
+        Government accounts require an employee-ID and department match, official email verification,
+        a valid invitation code, and administrator approval before access is granted.
+      </div>
+    </div>`;
+  tabs.after(signupPanel);
 
   const confirmBox = document.createElement('div');
   confirmBox.className = 'field';
-  confirmBox.innerHTML = '<label>Confirm Password</label><input id="password2" type="password" autocomplete="new-password">';
+  confirmBox.innerHTML =
+    '<label for="password2">Confirm Password</label>' +
+    '<input id="password2" type="password" autocomplete="new-password" placeholder="Re-enter your password">';
   confirmBox.style.display = 'none';
   $('password').closest('.field').after(confirmBox);
   $('userid').closest('.field').querySelector('label').textContent = 'Username';
+  $('userid').setAttribute('autocomplete', 'username');
+  $('password').setAttribute('autocomplete', 'current-password');
 
-  function setMode(m) {
-    mode = m;
-    const signup = m === 'signup';
-    tabs.querySelectorAll('button').forEach(b => b.classList.toggle('active', b.dataset.mode === m));
-    $('login-role-toggle').style.display = signup ? 'none' : '';
+  const select = $('signup-role');
+  const ownerFields = $('signup-owner-fields');
+  const jointFields = $('signup-joint-fields');
+  const officialFields = $('signup-official-fields');
+
+  function updateRoleFields() {
+    const role = select.value;
+    ownerFields.style.display = role === 'owner' ? '' : 'none';
+    jointFields.style.display = role === 'joint' ? '' : 'none';
+    officialFields.style.display = role === 'official' ? '' : 'none';
+  }
+  select.addEventListener('change', updateRoleFields);
+  $('signup-official-email').addEventListener('input', () => {
+    if (select.value === 'official') $('otp-email').value = $('signup-official-email').value;
+  });
+  $('otp-email').addEventListener('input', () => {
+    if (mode === 'signup' && select.value === 'official') {
+      $('signup-official-email').value = $('otp-email').value;
+    }
+  });
+
+  function setMode(nextMode) {
+    mode = nextMode;
+    const signup = mode === 'signup';
+    tabs.querySelectorAll('button').forEach(button =>
+      button.classList.toggle('active', button.dataset.mode === mode)
+    );
+    $('login-role-toggle').style.display = 'none';
+    signupPanel.style.display = signup ? '' : 'none';
     document.querySelector('.demo-box').style.display = signup ? 'none' : '';
     confirmBox.style.display = signup ? '' : 'none';
-    document.querySelector('.login-card h1').textContent = signup ? 'Create your account' : 'Sign in to your account';
-    ['userid', 'password', 'password2', 'otp-email'].forEach(id => $(id).value = '');
+    document.querySelector('.login-card h1').textContent =
+      signup ? 'Create your account' : 'Sign in to your account';
+    $('userid').value = '';
+    $('password').value = '';
+    $('password2').value = '';
+    $('otp-email').value = '';
     $('login-error').style.display = 'none';
+    $('otp-email-error').style.display = 'none';
+    $('otp-email').closest('.field').querySelector('label').textContent =
+      signup ? 'Email Address' : 'Email Address';
+    updateRoleFields();
   }
-  tabs.addEventListener('click', e => { if (e.target.dataset.mode) setMode(e.target.dataset.mode); });
+  tabs.addEventListener('click', event => {
+    const button = event.target.closest('button[data-mode]');
+    if (button) setMode(button.dataset.mode);
+  });
 
-  function fail(text) {
-    $('login-error').textContent = text;
+  function fail(message) {
+    $('login-error').textContent = message;
     $('login-error').style.display = 'block';
   }
+  async function api(path, payload, method = 'POST') {
+    const response = await fetch(path, {
+      method,
+      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+      ...(payload ? { body: JSON.stringify(payload) } : {})
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || data.success !== true) {
+      throw new Error(data.message || 'The server could not complete this request.');
+    }
+    return data;
+  }
 
-  const demoCheck = window.checkCredentials;
+  const originalCheck = window.checkCredentials;
+  const originalSend = window.sendOtp;
+  const originalSuccess = window.otpShowSuccessAndEnter;
   window.checkCredentials = () => pending;
 
-  const originalSend = window.sendOtp;
   window.sendOtp = async function (isResend) {
     if (isResend) return originalSend(true);
-    pending = null; account = null;
-    const name = $('userid').value.trim(), pwd = $('password').value.trim();
-    const email = $('otp-email').value.trim().toLowerCase();
-    const key = name.toLowerCase();
-    const saved = users()[key];
-    const demo = demoCheck();
 
-    if (!USERNAME.test(name)) return fail('Username can use only letters and numbers, with no spaces.');
-    if (mode === 'login' && demo) {
-      pending = demo;
-    } else {
-      if (BANNED.test(pwd)) return fail('Password cannot contain { } [ ] ; : \' " , < . > / ? ! # $ % ^ & * ( )');
-      if (mode === 'signup') {
-        if (saved || /^(go12345|own100512|ownjt4412)$/.test(key)) return fail('That username is taken. Choose another, or use Log in.');
-        if (pwd.length < 6) return fail('Password must be at least 6 characters.');
-        if (pwd !== $('password2').value.trim()) return fail('The two passwords do not match.');
-      }
-      const digest = await hash(key + ':' + pwd);
-      if (mode === 'login') {
-        if (!saved || saved.hash !== digest) return fail('Wrong username or password. New here? Use Sign up.');
-        if (saved.email !== email) return fail('Use the email address you signed up with.');
-      } else {
-        account = { key: key, data: { name: name, email: email, hash: digest } };
-      }
-      pending = { uid: name, role: 'joint', jointLandId: null, avatar: name.slice(0, 2).toUpperCase(),
-        label: name, welcome: 'Welcome, ' + name, sub: 'Signing you in…' };
+    pending = null;
+    account = null;
+
+    const username = $('userid').value.trim();
+    const password = $('password').value;
+    const email = $('otp-email').value.trim().toLowerCase();
+    const key = username.toLowerCase();
+    const saved = users()[key];
+
+    if (!validEmail(email)) {
+      $('otp-email-error').textContent = 'Enter a valid email address.';
+      $('otp-email-error').style.display = 'block';
+      return;
     }
+    $('otp-email-error').style.display = 'none';
+
+    if (mode === 'signup') {
+      if (!USERNAME.test(username)) return fail('Username must be 4–32 characters and use letters, numbers, _ or -.');
+      if (!password || password.length < 8) return fail('Use a password with at least 8 characters.');
+      if (BANNED.test(password)) return fail('Please choose a password without unsupported punctuation characters.');
+      if (password !== $('password2').value) return fail('The two passwords do not match.');
+      if (saved || /^(go12345|own100512|ownjt4412)$/.test(key)) return fail('That username is already taken. Choose another.');
+      const fullName = $('signup-fullname').value.trim();
+      if (fullName.length < 2) return fail('Enter your full name.');
+
+      const role = select.value;
+      const profile = {
+        fullName,
+        role,
+        propertyUlpin: role === 'owner' ? $('signup-owner-ulpin').value.trim() : '',
+        jointUlpin: role === 'joint' ? $('signup-joint-ulpin').value.trim() : '',
+        ownershipShare: role === 'joint' ? $('signup-share').value.trim() : ''
+      };
+      if (role === 'joint' && !profile.jointUlpin) return fail('Enter the joint property ULPIN.');
+
+      if (role === 'official') {
+        const official = {
+          fullName,
+          username,
+          email: $('signup-official-email').value.trim().toLowerCase(),
+          employeeId: $('signup-employee-id').value.trim(),
+          department: $('signup-department').value.trim(),
+          designation: $('signup-designation').value.trim(),
+          invitationCode: $('signup-invite-code').value
+        };
+        if (!official.employeeId || !official.department || !official.designation ||
+            !validEmail(official.email) || !official.invitationCode) {
+          return fail('Complete all Government Official verification fields.');
+        }
+        if (official.email !== email) {
+          return fail('The OTP email must match your official government email address.');
+        }
+        try {
+          await api('/api/official/apply', official);
+        } catch (error) {
+          return fail(error.message);
+        }
+        profile.employeeId = official.employeeId;
+        profile.department = official.department;
+        profile.designation = official.designation;
+        profile.officialStatus = 'pending';
+      }
+
+      const digest = await hash(key + ':' + password);
+      account = {
+        key,
+        data: {
+          name: username,
+          fullName,
+          email,
+          hash: digest,
+          role,
+          profile,
+          createdAt: new Date().toISOString()
+        }
+      };
+      pending = {
+        uid: username,
+        role,
+        jointLandId: null,
+        avatar: fullName.split(/\s+/).map(part => part[0]).join('').slice(0, 2).toUpperCase(),
+        label: fullName,
+        welcome: 'Welcome, ' + fullName,
+        sub: role === 'official'
+          ? 'Your Government Official application is awaiting administrator approval.'
+          : role === 'joint'
+            ? 'Signing you in as a Joint Owner…'
+            : 'Signing you in as an Individual Owner…'
+      };
+    } else {
+      if (!username || !password) return fail('Enter your username and password.');
+      const demo = typeof originalCheck === 'function' ? originalCheck() : null;
+      if (demo) {
+        pending = demo;
+      } else {
+        if (!saved) return fail('Account not found in this browser. Use Sign up to create it.');
+        const digest = await hash(key + ':' + password);
+        if (saved.hash !== digest) return fail('Incorrect username or password.');
+        if (saved.email !== email) return fail('Use the email address registered to this account.');
+        if (!['owner', 'joint', 'official'].includes(saved.role)) return fail('This account has no valid account type.');
+
+        if (saved.role === 'official') {
+          try {
+            const status = await api('/api/official/status', {
+              employeeId: saved.profile?.employeeId,
+              email: saved.email
+            });
+            if (status.status !== 'approved') {
+              return fail(status.status === 'rejected'
+                ? 'Your Government Official application was not approved. Contact your administrator.'
+                : 'Your Government Official application is awaiting administrator approval.');
+            }
+          } catch (error) {
+            return fail(error.message);
+          }
+        }
+
+        const fullName = saved.fullName || saved.name;
+        pending = {
+          uid: saved.name,
+          role: saved.role,
+          jointLandId: null,
+          avatar: fullName.split(/\s+/).map(part => part[0]).join('').slice(0, 2).toUpperCase(),
+          label: fullName,
+          welcome: 'Welcome, ' + fullName,
+          sub: 'Signing you in…'
+        };
+      }
+    }
+
     return originalSend(false);
   };
 
-  const originalSuccess = window.otpShowSuccessAndEnter;
   window.otpShowSuccessAndEnter = function () {
     if (account) {
+      const data = account.data;
       try {
         const all = users();
-        all[account.key] = account.data;
+        all[account.key] = data;
         localStorage.setItem(KEY, JSON.stringify(all));
-      } catch (e) {}
+      } catch (_) {
+        return fail('This browser could not save your account. Check browser storage settings.');
+      }
+      const isOfficial = data.role === 'official';
       account = null;
+      if (isOfficial) {
+        $('login-error').textContent =
+          'Email verified. Your Government Official application is now pending administrator approval. You can log in after approval.';
+        $('login-error').style.display = 'block';
+        $('otp-email').value = '';
+        $('password').value = '';
+        $('userid').value = '';
+        if (typeof window.resetLoginFlow === 'function') window.resetLoginFlow();
+        return;
+      }
     }
     return originalSuccess.apply(this, arguments);
   };
 
+  // Make login/sign-up mode buttons respond even if another script was loaded earlier.
   setMode('login');
 })();
 </script>
