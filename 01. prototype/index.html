@@ -8704,5 +8704,201 @@ initializeULPINMap();
   initChat();
 })();
 </script>
+<!-- ================= NEW: REAL OFFLINE AI CHATBOT (add-on) ================= -->
+<style id="xai-css">
+/* The old keyword bot stays in the code but is hidden, so only one chat button shows */
+#ulpin-ai-fab,#ulpin-ai-widget{display:none!important}
+/* Never visible on the login / sign-up / OTP screens */
+body:not(:has(#app.show)) #xai-root{display:none!important}
+#xai-fab{position:fixed;right:22px;bottom:22px;z-index:10000;width:58px;height:58px;border-radius:50%;border:0;cursor:pointer;font-size:25px;color:#fff;background:linear-gradient(135deg,#6f78e0,#22d3ee);box-shadow:0 10px 28px rgba(111,120,224,.45)}
+#xai-panel{position:fixed;right:22px;bottom:92px;z-index:10000;width:400px;max-width:calc(100vw - 24px);height:600px;max-height:calc(100vh - 110px);max-height:calc(100dvh - 110px);display:none;flex-direction:column;overflow:hidden;background:#fff;color:#1f2540;border:1px solid #dbe0ee;border-radius:16px;box-shadow:0 22px 60px rgba(32,38,66,.28);font-size:13.5px}
+#xai-panel.open{display:flex}
+@media(max-width:480px){#xai-panel{right:12px}}
+#xai-panel header{display:flex;align-items:center;gap:8px;padding:11px 13px;background:#2d344a;color:#fff}
+#xai-panel header b{flex:1}
+#xai-panel button,#xai-panel select{font:inherit;border:1px solid #dbe0ee;border-radius:9px;background:#fff;color:#1f2540;padding:6px 10px;cursor:pointer}
+#xai-setup{display:flex;gap:7px;padding:9px 11px;border-bottom:1px solid #eef0f7}
+#xai-model{flex:1;min-width:0}
+#xai-status{padding:6px 12px;font-size:11.5px;color:#66708f;background:#f6f7fc}
+#xai-log{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:9px}
+.xai-msg{max-width:88%;padding:9px 12px;border-radius:12px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
+.xai-bot{align-self:flex-start;background:#f0f2fa}
+.xai-user{align-self:flex-end;background:#6f78e0;color:#fff}
+.xai-msg pre{background:#1f2540;color:#eef;padding:9px;border-radius:8px;overflow-x:auto;white-space:pre;margin:6px 0}
+#xai-form{display:flex;gap:7px;padding:10px;border-top:1px solid #eef0f7}
+#xai-input{flex:1;min-width:0;resize:none;font:inherit;border:1px solid #dbe0ee;border-radius:10px;padding:8px 10px;background:#fff;color:#1f2540}
+#xai-note{padding:0 12px 8px;font-size:10.5px;color:#8a93ad}
+</style>
+
+<div id="xai-root">
+  <button id="xai-fab" type="button" title="AI Assistant" aria-label="Open AI Assistant">🤖</button>
+  <div id="xai-panel" role="dialog" aria-label="Offline AI Assistant">
+    <header><b>Offline AI Assistant</b><button type="button" id="xai-clear">Clear</button><button type="button" id="xai-close" aria-label="Close">✕</button></header>
+    <div id="xai-setup">
+      <select id="xai-model" aria-label="AI model">
+        <option value="Qwen2.5-1.5B-Instruct-q4f16_1-MLC">Balanced (recommended)</option>
+        <option value="Qwen2.5-0.5B-Instruct-q4f16_1-MLC">Light (phones / old PCs)</option>
+        <option value="Llama-3.2-3B-Instruct-q4f16_1-MLC">Smarter (needs good GPU)</option>
+        <option value="ollama">Ollama on this computer</option>
+      </select>
+      <button type="button" id="xai-load">Load AI</button>
+    </div>
+    <div id="xai-status">Press “Load AI”. The first time needs internet to download the model.</div>
+    <div id="xai-log" aria-live="polite"></div>
+    <form id="xai-form">
+      <textarea id="xai-input" rows="2" placeholder="Ask anything…"></textarea>
+      <button type="submit" id="xai-send">Send</button>
+    </form>
+    <div id="xai-note">AI answers can be wrong. It has no live news, weather or prices. Check important facts.</div>
+  </div>
+</div>
+
+<script id="xai-js">
+(function () {
+  const LIB = 'https://cdn.jsdelivr.net/npm/@mlc-ai/web-llm@0.2.89/lib/index.js';
+  const OLLAMA = 'http://localhost:11434';
+  const OLLAMA_MODEL = 'llama3.2';
+  const SYSTEM = 'You are a helpful general-purpose assistant. Answer questions on any subject: general knowledge, study, coding, maths, writing, translation, health, law, daily life and more. ' +
+    'You run offline, so you do not have live information; say so when a question needs it. If you are unsure, say you are unsure instead of inventing facts. ' +
+    'Reply in the language the user writes in, clearly and step by step when explaining how to do something. ' +
+    'You are built into ULPIN, a 3D property mapping prototype with these pages: Dashboard, Overview Map, New Lands, Joint Ownership, Apartments, Individual Houses, Shops, Complexes, My Properties, Find My Plot and Area Report.';
+  const $ = id => document.getElementById(id);
+  const panel = $('xai-panel'), log = $('xai-log'), input = $('xai-input'), send = $('xai-send'),
+        model = $('xai-model'), loadBtn = $('xai-load'), status = $('xai-status');
+  let engine = null, ready = '', loading = false, busy = false, abort = null, history = [];
+
+  const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const format = s => esc(s).split('```').map((part, i) => i % 2
+    ? '<pre>' + part.replace(/^[\w+#-]*\n/, '') + '</pre>'
+    : part.replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>')).join('');
+  function add(who, text) {
+    const div = document.createElement('div');
+    div.className = 'xai-msg xai-' + who;
+    div.innerHTML = format(text);
+    log.appendChild(div);
+    log.scrollTop = log.scrollHeight;
+    return div;
+  }
+  function greet() {
+    log.innerHTML = '';
+    add('bot', 'Hello! Load the AI once, then ask me anything: studies, coding, maths, writing, translation, how-to steps, or help with this app.');
+  }
+
+  /* Keep a copy of the AI library in the browser so it also loads without internet */
+  async function library() {
+    let cache = null, res = null;
+    try { cache = await caches.open('xai-library'); res = await cache.match(LIB); } catch (e) {}
+    if (!res) {
+      res = await fetch(LIB);
+      if (!res.ok) throw new Error('Could not download the AI library (' + res.status + ').');
+      if (cache) { try { await cache.put(LIB, res.clone()); } catch (e) {} }
+    }
+    const url = URL.createObjectURL(new Blob([await res.text()], { type: 'text/javascript' }));
+    try { return await import(url); } finally { URL.revokeObjectURL(url); }
+  }
+
+  async function load() {
+    if (loading || busy) return;
+    const choice = model.value;
+    loading = true; ready = ''; loadBtn.disabled = model.disabled = true;
+    status.textContent = 'Starting…';
+    try {
+      if (choice === 'ollama') {
+        const r = await fetch(OLLAMA + '/api/tags').catch(() => null);
+        if (!r || !r.ok) throw new Error('Ollama is not reachable. Install it, run "ollama pull ' + OLLAMA_MODEL + '", and open this page from localhost.');
+      } else {
+        const gpu = navigator.gpu && await navigator.gpu.requestAdapter();
+        if (!gpu) throw new Error('This browser or device has no WebGPU. Use an updated Chrome or Edge, or pick “Ollama on this computer”.');
+        const id = gpu.features.has('shader-f16') ? choice : choice.replace('q4f16_1', 'q4f32_1');
+        const webllm = await library();
+        if (engine) { await engine.unload(); engine = null; }
+        try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) {}
+        engine = await webllm.CreateMLCEngine(id, { initProgressCallback: p => { status.textContent = p.text; } });
+      }
+      ready = choice;
+      status.textContent = choice === 'ollama' ? 'Ready. Using Ollama on this computer.' : 'Ready. The model is saved and now works offline.';
+    } catch (e) {
+      status.textContent = 'Could not load: ' + (e.message || e) + (navigator.onLine ? '' : ' You are offline; download the model once with internet first.');
+    }
+    loading = false; loadBtn.disabled = model.disabled = false;
+  }
+
+  async function reply(messages, show) {
+    let text = '';
+    if (ready === 'ollama') {
+      abort = new AbortController();
+      const r = await fetch(OLLAMA + '/api/chat', { method: 'POST', signal: abort.signal,
+        body: JSON.stringify({ model: OLLAMA_MODEL, messages: messages, stream: true }) });
+      if (!r.ok) throw new Error('Ollama error ' + r.status);
+      const reader = r.body.getReader(), dec = new TextDecoder();
+      let buf = '';
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buf += dec.decode(value, { stream: true });
+        const lines = buf.split('\n'); buf = lines.pop();
+        lines.forEach(l => { if (l) { text += (JSON.parse(l).message || {}).content || ''; show(text); } });
+      }
+    } else {
+      const stream = await engine.chat.completions.create({ messages: messages, stream: true, temperature: 0.4, max_tokens: 1024 });
+      for await (const chunk of stream) {
+        text += (chunk.choices[0] && chunk.choices[0].delta.content) || '';
+        show(text);
+      }
+    }
+    return text;
+  }
+
+  function stop() {
+    if (abort) abort.abort();
+    if (engine && busy && ready !== 'ollama') engine.interruptGenerate();
+  }
+
+  async function ask() {
+    const q = input.value.trim();
+    if (!q || busy) return;
+    if (!ready) { status.textContent = loading ? 'Please wait, the AI is still loading…' : 'Press “Load AI” first.'; return; }
+    input.value = '';
+    add('user', q);
+    const bubble = add('bot', '…');
+    const turns = history;
+    busy = true; send.textContent = 'Stop'; loadBtn.disabled = model.disabled = true;
+    let text = '';
+    try {
+      text = await reply([{ role: 'system', content: SYSTEM }, ...turns.slice(-6), { role: 'user', content: q }], t => {
+        text = t; bubble.innerHTML = format(t); log.scrollTop = log.scrollHeight;
+      });
+      bubble.innerHTML = format(text || '(no answer)');
+    } catch (e) {
+      if (e.name !== 'AbortError') bubble.textContent = 'Something went wrong: ' + (e.message || e) + ' Try “Clear”, or load the AI again.';
+      else if (!text) bubble.textContent = '(stopped)';
+    }
+    if (text && turns === history) history.push({ role: 'user', content: q }, { role: 'assistant', content: text.slice(0, 3000) });
+    busy = false; abort = null; send.textContent = 'Send'; loadBtn.disabled = model.disabled = false;
+  }
+
+  function clearChat() { stop(); history = []; greet(); }
+
+  $('xai-fab').onclick = () => { panel.classList.toggle('open'); if (panel.classList.contains('open')) input.focus(); };
+  $('xai-close').onclick = () => panel.classList.remove('open');
+  $('xai-clear').onclick = clearChat;
+  loadBtn.onclick = load;
+  model.onchange = () => { ready = ''; status.textContent = 'Press “Load AI” to use this model.'; };
+  $('xai-form').onsubmit = e => { e.preventDefault(); if (busy) stop(); else ask(); };
+  input.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); ask(); } };
+
+  /* On log out, close the chat and erase it so the next user cannot read it */
+  const app = $('app');
+  let wasIn = app.classList.contains('show');
+  new MutationObserver(() => {
+    const isIn = app.classList.contains('show');
+    if (wasIn && !isIn) { panel.classList.remove('open'); input.value = ''; clearChat(); }
+    wasIn = isIn;
+  }).observe(app, { attributes: true, attributeFilter: ['class'] });
+
+  greet();
+})();
+</script>
+<!-- ================= END OF NEW AI CHATBOT ================= -->
 </body>
 </html>
