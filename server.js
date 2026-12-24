@@ -477,6 +477,55 @@ app.post('/api/otp/verify', verifyLimiter, (req, res) => {
   });
 });
 
+/* Type a place name: find it, fetch its mapped data and save it automatically. */
+const fs = require('fs/promises');
+const PLACES_DIR = path.join(__dirname, 'place-data');
+
+app.get('/api/place', nearbyLimiter, async (req, res) => {
+  const q = String(req.query.q || '').trim().slice(0, 120);
+  if (q.length < 3) {
+    return res.status(400).json({ success: false, message: 'Enter a place name.' });
+  }
+  const file = path.join(PLACES_DIR,
+    crypto.createHash('sha1').update(q.toLowerCase()).digest('hex') + '.json');
+
+  try {
+    return res.json(JSON.parse(await fs.readFile(file, 'utf8')));
+  } catch (_notSaved) { /* not fetched yet */ }
+
+  try {
+    const found = await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&q=' +
+      encodeURIComponent(q), {
+      headers: { 'user-agent': 'ULPIN-Property-Mapping/1.1 (+https://threed-property-extensive-mapping-system-wr4u.onrender.com)' },
+      signal: AbortSignal.timeout(15000)
+    });
+    if (!found.ok) throw new Error('Place search failed: HTTP ' + found.status);
+    const [hit] = await found.json();
+    if (!hit) return res.status(404).json({ success: false, message: 'Place not found.' });
+
+    const lat = Number(hit.lat), lng = Number(hit.lon);
+    const osm = await requestOverpass(buildOverpassQuery(lat, lng, 1000));
+    const places = osm.elements
+      .map(el => normalizeOsmElement(el, lat, lng))
+      .filter(Boolean)
+      .sort((a, b) => a.distanceKm - b.distanceKm)
+      .slice(0, NEARBY_RESULT_LIMIT);
+
+    const payload = { success: true, query: q, name: hit.display_name, lat, lng,
+      radiusKm: 1, fetchedAt: new Date().toISOString(), source: 'OpenStreetMap', places };
+    try {
+      await fs.mkdir(PLACES_DIR, { recursive: true });
+      await fs.writeFile(file, JSON.stringify(payload));
+    } catch (error) {
+      console.error('Could not save place data:', error.message);
+    }
+    res.json(payload);
+  } catch (error) {
+    console.error('Place fetch error:', error.message);
+    res.status(502).json({ success: false, message: 'Map services are unavailable. Try again shortly.' });
+  }
+});
+
 // Simple backend health check.
 app.get('/api/health', (_req, res) => {
   res.json({
