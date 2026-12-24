@@ -430,6 +430,11 @@
   overflow: hidden;
   font-family: inherit;
 }
+  /* Hide chatbot while login/sign-in screen is visible */
+body.ai-auth-hidden #ulpin-ai-fab,
+body.ai-auth-hidden #ulpin-ai-widget {
+  display: none !important;
+}
 #ulpin-ai-widget.open {
   display: flex;
   animation: ulpinAiPop 0.2s ease;
