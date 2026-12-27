@@ -17,7 +17,7 @@
     });
     viewer.scene.globe.show = false;
 
-       Cesium.Ion.defaultAccessToken = eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJub25jZSI6IjB6LWt4dS1jVDVZWGFmTjIiLCJqdGkiOiJjYmMxNTM1MC03MWQzLTRlYWItODc5MC03M2VhZjQ2MzRlNGYiLCJpZCI6NTc2MTEzLCJzdWIiOiJTYW5kaHlhTWFkaHVzdXRoYW5hbiIsImlzcyI6Imh0dHBzOi8vYXBpLmNlc2l1bS5jb20iLCJhdWQiOiJ1bHBpbi1yZWFsLTNkIiwiaWF0IjoxNzk4Mzg1NTE4fQ.LZScSPNzKxRUk4uJi2L-H_rMAuVbrhLldRyb4ZSv-5k;
+       Cesium.Ion.defaultAccessToken = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJub25jZSI6IjB6LWt4dS1jVDVZWGFmTjIiLCJqdGkiOiJjYmMxNTM1MC03MWQzLTRlYWItODc5MC03M2VhZjQ2MzRlNGYiLCJpZCI6NTc2MTEzLCJzdWIiOiJTYW5kaHlhTWFkaHVzdXRoYW5hbiIsImlzcyI6Imh0dHBzOi8vYXBpLmNlc2l1bS5jb20iLCJhdWQiOiJ1bHBpbi1yZWFsLTNkIiwiaWF0IjoxNzk4Mzg1NTE4fQ.LZScSPNzKxRUk4uJi2L-H_rMAuVbrhLldRyb4ZSv-5k';
     Cesium.Cesium3DTileset.fromIonAssetId(2275207, { showCreditsOnScreen: true })
       .then(tileset => viewer.scene.primitives.add(tileset))
       .catch(err => alert('3D tiles failed to load: ' + err.message));
