@@ -162,7 +162,8 @@ renderer.domElement.onpointerup = e => {
 };
 
 renderer.setAnimationLoop(() => renderer.render(scene, camera));
-openBuilding({ id: 'demo-1', name: 'Demo apartment', floors: 16, unitsPerFloor: 16 });
+const floors = Number(new URLSearchParams(location.search).get('floors')) || 16;
+openBuilding({ id: 'map', name: 'Selected building (estimated)', floors, unitsPerFloor: 16 });
 </script>
 </body>
 </html>
