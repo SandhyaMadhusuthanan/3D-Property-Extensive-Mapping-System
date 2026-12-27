@@ -30,7 +30,21 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
 const $ = id => document.getElementById(id);
-const UW = 8, UD = 10, H = 3;   // unit width, depth, floor height (metres)
+const q = new URLSearchParams(location.search);
+const num = (k, d) => Number(q.get(k)) || d;
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+const seed = q.get('seed') || 'demo';
+const BW = num('w', 32), BD = num('d', 40);          // building size in metres
+const COLS = clamp(Math.round(BW / 8), 1, 6), ROWS = clamp(Math.round(BD / 10), 1, 4);
+const UW = clamp(BW / COLS, 6, 11), UD = clamp(BD / ROWS, 7, 12), H = 3;
+
+// same text always gives the same number from 0 to 1
+function rand(text) {
+  let h = 2166136261;
+  for (const c of text) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+  h = Math.imul(h ^ (h >>> 15), 2246822507);
+  return ((h ^ (h >>> 13)) >>> 0) / 4294967296;
+}
 let building;
 
 const view = $('view');
@@ -73,7 +87,7 @@ function look(x, y, z, dist) {
 }
 
 const unitName = i => 'D' + String(i + 1).padStart(2, '0');
-const unitPos = i => [(i % 4 - 1.5) * UW, (Math.floor(i / 4) - 1.5) * UD];
+const unitPos = i => [(i % COLS - (COLS - 1) / 2) * UW, (Math.floor(i / COLS) - (ROWS - 1) / 2) * UD];
 
 // floor = 0 shows the whole building; otherwise cut away everything above
 function showBuilding(floor = 0) {
@@ -84,21 +98,27 @@ function showBuilding(floor = 0) {
       const [x, z] = unitPos(i);
       const active = f === floor;
       box(UW - 0.3, H - 0.3, UD - 0.3, x, (f - 0.5) * H, z,
-        active ? 0xf2a93b : 0x7fb3c8, 1, { floor: f, unit: i });
+        active ? 0xf2a93b : new THREE.Color().setHSL(rand(seed), 0.35, 0.62), 1, { floor: f, unit: i });
     }
-  look(0, top * H / 2, 0, floor ? 35 : 55);
+  look(0, top * H / 2, 0, Math.max(COLS * UW, ROWS * UD, top * H) * (floor ? 1 : 1.2));
   if (!floor) $('info').textContent = 'Pick a floor, or click any block.';
 }
 
-// DEMO ONLY. In your app, replace with a fetch to the protected API.
-async function getLayout() {
+// DEMO ONLY: invented plans. In your app, replace with a fetch to the protected API.
+async function getLayout(id, floor, unit) {
+  const r = k => rand(`${id}-${unit}-${k}`);        // same door = same plan on every floor
+  const beds = UW * UD < 60 ? 1 : 1 + Math.floor(r('beds') * 3);
+  const a = 0.55 + r('a') * 0.15, b = 0.45 + r('b') * 0.12;
+  const plan = [['Living', 0, 0, a, b, '#f4c76b'],
+    ['Kitchen', a, 0, 1 - a, b * 0.65, '#8ecf9e'],
+    ['Bath', a, b * 0.65, 1 - a, b * 0.35, '#8cc4e8']];
+  for (let n = 0; n < beds; n++)
+    plan.push([`Bedroom ${n + 1}`, n / beds, b, 1 / beds, 1 - b, n % 2 ? '#ee9f94' : '#c9a7e0']);
+  const flip = r('flip') > 0.5;
   return {
-    status: 'Estimated layout, not an approved plan',
-    rooms: [ // name, x, z, width, depth (metres, from the unit's corner)
-      ['Living', 0, 0, 5, 5, '#f4c76b'], ['Kitchen', 5, 0, 3, 4, '#8ecf9e'],
-      ['Bath', 5, 4, 3, 2, '#8cc4e8'], ['Bedroom 1', 0, 5, 4, 5, '#c9a7e0'],
-      ['Bedroom 2', 4, 6, 4, 4, '#ee9f94'], ['Passage', 4, 5, 1, 1, '#cccccc']
-    ],
+    status: 'Invented demo layout, not this building\'s real plan',
+    rooms: plan.map(([name, x, z, w, d, color]) =>
+      [name, (flip ? 1 - x - w : x) * UW, z * UD, w * UW, d * UD, color]),
     materials: { Structure: 'RCC frame', Walls: 'Brick or AAC block', Windows: 'Glass, aluminium frame', Floor: 'Vitrified tile' }
   };
 }
@@ -110,18 +130,19 @@ async function showUnit(floor, unit) {
   const rows = data.rooms.map(([name, x, z, w, d, color]) => {
     const cx = x + w / 2 - UW / 2, cz = z + d / 2 - UD / 2;
     total += w * d;
+    const f = v => v.toFixed(1);
     box(w, 0.1, d, cx, 0, cz, color);
     for (const s of [-1, 1]) {
       box(w, 1.2, 0.08, cx, 0.65, cz + s * d / 2, 0xffffff, 0.8);
       box(0.08, 1.2, d, cx + s * w / 2, 0.65, cz, 0xffffff, 0.8);
     }
-    return `<div><i style="background:${color}"></i>${name}: ${w} × ${d} m = ${w * d} m²</div>`;
+    return `<div><i style="background:${color}"></i>${name}: ${f(w)} × ${f(d)} m = ${f(w * d)} m²</div>`;
   });
-  box(3, 1.3, 0.15, -1.5, 0.75, -UD / 2, 0x4aa8d8, 0.45); // window glass
+  box(UW * 0.35, 1.3, 0.15, 0, 0.75, -UD / 2, 0x4aa8d8, 0.45); // window glass
   look(0, 0, 0, 10);
   $('info').innerHTML = `<h3>Floor ${floor}, door ${unitName(unit)}</h3>
     <p><b>${data.status}</b></p>${rows.join('')}
-    <p>Total: <b>${total} m²</b></p><h3>Typical materials (not verified)</h3>` +
+    <p>Total: <b>${total.toFixed(1)} m²</b></p><h3>Typical materials (not verified)</h3>` +
     Object.entries(data.materials).map(([k, v]) => `<div>${k}: ${v}</div>`).join('');
 }
 
@@ -162,8 +183,8 @@ renderer.domElement.onpointerup = e => {
 };
 
 renderer.setAnimationLoop(() => renderer.render(scene, camera));
-const floors = Number(new URLSearchParams(location.search).get('floors')) || 16;
-openBuilding({ id: 'map', name: 'Selected building (estimated)', floors, unitsPerFloor: 16 });
+openBuilding({ id: seed, name: 'Selected building (estimated)',
+  floors: clamp(num('floors', 16), 1, 60), unitsPerFloor: COLS * ROWS });
 </script>
 </body>
 </html>
