@@ -8408,10 +8408,15 @@ function initializeULPINMap() {
             });
             buildingLayerAdded = true;
         }
-              ulpinMap.on('click', 'ulpin-3d-buildings', e => {
-            const height = e.features[0].properties.render_height || 8;
-            const floors = Math.min(60, Math.max(1, Math.round(height / 3)));
-            window.open(`building-viewer.html?floors=${floors}`, '_blank');
+                     ulpinMap.on('click', 'ulpin-3d-buildings', e => {
+            const f = e.features[0];
+            const pts = f.geometry.coordinates.flat(f.geometry.type === 'Polygon' ? 1 : 2);
+            const lng = pts.map(p => p[0]), lat = pts.map(p => p[1]);
+            const w = (Math.max(...lng) - Math.min(...lng)) * 111320 * Math.cos(lat[0] * Math.PI / 180);
+            const d = (Math.max(...lat) - Math.min(...lat)) * 110540;
+            const floors = Math.max(1, Math.round((f.properties.render_height || 8) / 3));
+            const seed = `${Math.min(...lng).toFixed(5)},${Math.min(...lat).toFixed(5)}`;
+            window.open(`building-viewer.html?floors=${floors}&w=${w.toFixed(0)}&d=${d.toFixed(0)}&seed=${seed}`, '_blank');
         });
         ulpinMap.on('mouseenter', 'ulpin-3d-buildings', () => ulpinMap.getCanvas().style.cursor = 'pointer');
         ulpinMap.on('mouseleave', 'ulpin-3d-buildings', () => ulpinMap.getCanvas().style.cursor = '');
