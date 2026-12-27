@@ -8408,6 +8408,13 @@ function initializeULPINMap() {
             });
             buildingLayerAdded = true;
         }
+              ulpinMap.on('click', 'ulpin-3d-buildings', e => {
+            const height = e.features[0].properties.render_height || 8;
+            const floors = Math.min(60, Math.max(1, Math.round(height / 3)));
+            window.open(`building-viewer.html?floors=${floors}`, '_blank');
+        });
+        ulpinMap.on('mouseenter', 'ulpin-3d-buildings', () => ulpinMap.getCanvas().style.cursor = 'pointer');
+        ulpinMap.on('mouseleave', 'ulpin-3d-buildings', () => ulpinMap.getCanvas().style.cursor = '');
         ulpinMap.resize();
     });
 }
