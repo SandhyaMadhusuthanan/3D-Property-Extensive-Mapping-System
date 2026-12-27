@@ -1,65 +1,168 @@
-
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>ULPIN 3D Building Viewer</title>
-
-    <style>
-        * {
-            box-sizing: border-box;
-        }
-
-        body {
-            margin: 0;
-            background: #101827;
-            color: white;
-            font-family: Arial, sans-serif;
-        }
-
-        header {
-            padding: 18px 25px;
-            background: #172438;
-        }
-
-        #building-view {
-            width: 100%;
-            height: 85vh;
-            min-height: 500px;
-        }
-
-        canvas {
-            display: block;
-        }
-
-        .info {
-            position: absolute;
-            top: 90px;
-            left: 20px;
-            background: #172438dd;
-            padding: 15px;
-            border-radius: 10px;
-            z-index: 2;
-        }
-    </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Building viewer</title>
+<style>
+  body{margin:0;display:flex;flex-wrap:wrap;height:100vh;font:14px system-ui,sans-serif;background:#eef2f4;color:#17252d}
+  #view{flex:1 1 400px;min-height:55vh}
+  aside{flex:0 1 300px;padding:16px;overflow:auto;background:#fff}
+  select,button{font:inherit;padding:6px;margin:0 6px 8px 0}
+  i{display:inline-block;width:10px;height:10px;margin-right:6px}
+</style>
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+"three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}
+</script>
 </head>
-
 <body>
+<div id="view"></div>
+<aside>
+  <h2 id="name"></h2>
+  <label>Floor <select id="floor"></select></label>
+  <label>Door <select id="unit"></select></label>
+  <button id="reset">Whole building</button>
+  <div id="info"></div>
+</aside>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
-<header>
-    <h2>ULPIN | 3D Property Visualisation</h2>
-</header>
+const $ = id => document.getElementById(id);
+const UW = 8, UD = 10, H = 3;   // unit width, depth, floor height (metres)
+let building;
 
-<div class="info">
-    <strong>Generated Building</strong>
-    <p>Interactive architectural preview</p>
-    <small>Drag to rotate · Scroll to zoom</small>
-</div>
+const view = $('view');
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+view.append(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xeef2f4);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x556066, 2.5));
+const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 1000);
+const controls = new OrbitControls(camera, renderer.domElement);
+const model = new THREE.Group();
+scene.add(model);
 
-<div id="building-view"></div>
+new ResizeObserver(() => {
+  const w = view.clientWidth, h = view.clientHeight;
+  renderer.setSize(w, h);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+}).observe(view);
 
-<script type="module" src="js/building-generator.js"></script>
+function box(w, h, d, x, y, z, color, opacity = 1, data = {}) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d),
+    new THREE.MeshStandardMaterial({ color, opacity, transparent: opacity < 1 }));
+  m.position.set(x, y, z);
+  m.userData = data;
+  m.add(new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry),
+    new THREE.LineBasicMaterial({ color: 0x34495a })));
+  model.add(m);
+}
 
+function clear() {
+  model.traverse(o => { o.geometry?.dispose(); o.material?.dispose(); });
+  model.clear();
+}
+
+function look(x, y, z, dist) {
+  controls.target.set(x, y, z);
+  camera.position.set(x + dist, y + dist * 0.8, z + dist);
+  controls.update();
+}
+
+const unitName = i => 'D' + String(i + 1).padStart(2, '0');
+const unitPos = i => [(i % 4 - 1.5) * UW, (Math.floor(i / 4) - 1.5) * UD];
+
+// floor = 0 shows the whole building; otherwise cut away everything above
+function showBuilding(floor = 0) {
+  clear();
+  const top = floor || building.floors;
+  for (let f = 1; f <= top; f++)
+    for (let i = 0; i < building.unitsPerFloor; i++) {
+      const [x, z] = unitPos(i);
+      const active = f === floor;
+      box(UW - 0.3, H - 0.3, UD - 0.3, x, (f - 0.5) * H, z,
+        active ? 0xf2a93b : 0x7fb3c8, 1, { floor: f, unit: i });
+    }
+  look(0, top * H / 2, 0, floor ? 35 : 55);
+  if (!floor) $('info').textContent = 'Pick a floor, or click any block.';
+}
+
+// DEMO ONLY. In your app, replace with a fetch to the protected API.
+async function getLayout() {
+  return {
+    status: 'Estimated layout, not an approved plan',
+    rooms: [ // name, x, z, width, depth (metres, from the unit's corner)
+      ['Living', 0, 0, 5, 5, '#f4c76b'], ['Kitchen', 5, 0, 3, 4, '#8ecf9e'],
+      ['Bath', 5, 4, 3, 2, '#8cc4e8'], ['Bedroom 1', 0, 5, 4, 5, '#c9a7e0'],
+      ['Bedroom 2', 4, 6, 4, 4, '#ee9f94'], ['Passage', 4, 5, 1, 1, '#cccccc']
+    ],
+    materials: { Structure: 'RCC frame', Walls: 'Brick or AAC block', Windows: 'Glass, aluminium frame', Floor: 'Vitrified tile' }
+  };
+}
+
+async function showUnit(floor, unit) {
+  const data = await getLayout(building.id, floor, unit);
+  clear();
+  let total = 0;
+  const rows = data.rooms.map(([name, x, z, w, d, color]) => {
+    const cx = x + w / 2 - UW / 2, cz = z + d / 2 - UD / 2;
+    total += w * d;
+    box(w, 0.1, d, cx, 0, cz, color);
+    for (const s of [-1, 1]) {
+      box(w, 1.2, 0.08, cx, 0.65, cz + s * d / 2, 0xffffff, 0.8);
+      box(0.08, 1.2, d, cx + s * w / 2, 0.65, cz, 0xffffff, 0.8);
+    }
+    return `<div><i style="background:${color}"></i>${name}: ${w} × ${d} m = ${w * d} m²</div>`;
+  });
+  box(3, 1.3, 0.15, -1.5, 0.75, -UD / 2, 0x4aa8d8, 0.45); // window glass
+  look(0, 0, 0, 10);
+  $('info').innerHTML = `<h3>Floor ${floor}, door ${unitName(unit)}</h3>
+    <p><b>${data.status}</b></p>${rows.join('')}
+    <p>Total: <b>${total} m²</b></p><h3>Typical materials (not verified)</h3>` +
+    Object.entries(data.materials).map(([k, v]) => `<div>${k}: ${v}</div>`).join('');
+}
+
+// Call this from your map's click handler
+function openBuilding(b) {
+  building = b;
+  $('name').textContent = b.name;
+  $('floor').innerHTML = '<option value="0">All</option>' +
+    Array.from({ length: b.floors }, (_, i) => `<option>${i + 1}</option>`).join('');
+  $('unit').innerHTML = '<option value="">Choose</option>' +
+    Array.from({ length: b.unitsPerFloor }, (_, i) => `<option value="${i}">${unitName(i)}</option>`).join('');
+  showBuilding();
+}
+window.openBuilding = openBuilding;
+
+$('floor').onchange = () => { $('unit').value = ''; $('info').textContent = 'Now pick a door.'; showBuilding(+$('floor').value); };
+$('unit').onchange = () => {
+  const f = +$('floor').value, u = $('unit').value;
+  if (f && u !== '') showUnit(f, +u);
+  else $('info').textContent = 'Choose a floor first.';
+};
+$('reset').onclick = () => openBuilding(building);
+
+const ray = new THREE.Raycaster();
+let down = [0, 0];
+renderer.domElement.onpointerdown = e => down = [e.clientX, e.clientY];
+renderer.domElement.onpointerup = e => {
+  if (Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 5) return; // it was a drag
+  const r = renderer.domElement.getBoundingClientRect();
+  ray.setFromCamera(new THREE.Vector2((e.clientX - r.left) / r.width * 2 - 1,
+    -(e.clientY - r.top) / r.height * 2 + 1), camera);
+  const hit = ray.intersectObjects(model.children, false)[0]?.object.userData;
+  if (!hit?.floor) return;
+  const selected = +$('floor').value;
+  $('floor').value = hit.floor;
+  if (selected === hit.floor) { $('unit').value = hit.unit; showUnit(hit.floor, hit.unit); }
+  else { $('unit').value = ''; showBuilding(hit.floor); $('info').textContent = 'Now click a flat.'; }
+};
+
+renderer.setAnimationLoop(() => renderer.render(scene, camera));
+openBuilding({ id: 'demo-1', name: 'Demo apartment', floors: 16, unitsPerFloor: 16 });
+</script>
 </body>
 </html>
