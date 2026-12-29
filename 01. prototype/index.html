@@ -8416,7 +8416,8 @@ function initializeULPINMap() {
             const d = (Math.max(...lat) - Math.min(...lat)) * 110540;
             const floors = Math.max(1, Math.round((f.properties.render_height || 8) / 3));
             const seed = `${Math.min(...lng).toFixed(5)},${Math.min(...lat).toFixed(5)}`;
-            window.open(`building-viewer.html?floors=${floors}&w=${w.toFixed(0)}&d=${d.toFixed(0)}&seed=${seed}`, '_blank');
+           localStorage.setItem('shape', JSON.stringify({ g: f.geometry, h: f.properties.render_height || 8, mh: f.properties.render_min_height || 0 }));
+window.open('shape.html', '_blank');
         });
         ulpinMap.on('mouseenter', 'ulpin-3d-buildings', () => ulpinMap.getCanvas().style.cursor = 'pointer');
         ulpinMap.on('mouseleave', 'ulpin-3d-buildings', () => ulpinMap.getCanvas().style.cursor = '');
