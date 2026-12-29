@@ -10,9 +10,10 @@ const app = express();
 app.disable('x-powered-by');
 app.set('trust proxy', 1);
 
+// report route has its own, larger body limit, so it must come first
+app.use('/api/report', require('./09. routes/report'));
 app.use(express.json({ limit: '10kb' }));
 app.use('/api/land', require('./09. routes/land'));
-app.use('/api/report', require('./09. routes/report'));
 
 // Keep serving your existing prototype folder.
 app.use(express.static(path.join(__dirname, '01. prototype')));

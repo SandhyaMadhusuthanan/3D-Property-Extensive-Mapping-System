@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Building shape</title>
+<style>body{margin:0;overflow:hidden;font:14px system-ui,sans-serif;background:#eef2f4}p{position:fixed;left:12px;top:0;right:12px}aside{position:fixed;right:0;bottom:0;width:min(300px,100%);max-height:55vh;overflow:auto;background:#fff;padding:10px}button,select{font:inherit;margin:2px;padding:4px 8px}svg{width:100%}</style>
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+"three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}
+</script>
+</head>
+<body>
+<p id="info"></p>
+<aside><b>SAMPLE DATA: rooms, shops and owners are made up.</b><br>
+<label>Show as <select id="type"><option>Apartments</option><option>Shopping complex</option><option>Joint ownership</option></select></label>
+<div id="units">Click a floor of the building.</div><div id="detail"></div></aside>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const data = JSON.parse(localStorage.getItem('shape') || 'null');
+const info = document.getElementById('info');
+if (!data) {
+  info.textContent = 'Click a building on the map first.';
+} else {
+  const polygons = data.g.type === 'Polygon' ? [data.g.coordinates] : data.g.coordinates;
+  const [lng0, lat0] = polygons[0][0][0];
+  const point = ([lng, lat]) => new THREE.Vector2(
+    (lng - lng0) * 111320 * Math.cos(lat0 * Math.PI / 180), (lat - lat0) * 110540);
+  const height = Math.max(3, data.h - data.mh);
+
+  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.setSize(innerWidth, innerHeight);
+  document.body.append(renderer.domElement);
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0xeef2f4);
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x445055, 2.5));
+  const model = new THREE.Group();
+  const floors = Math.min(40, Math.max(1, Math.round(height / 3)));
+  for (const [outer, ...holes] of polygons) {
+    const shape = new THREE.Shape(outer.map(point));
+    shape.holes = holes.map(h => new THREE.Path(h.map(point)));
+    const geometry = new THREE.ExtrudeGeometry(shape, { depth: height / floors - 0.15, bevelEnabled: false });
+    geometry.rotateX(-Math.PI / 2);
+    for (let f = 0; f < floors; f++) {
+    const slab = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color: 0xc8d3dc }));
+    slab.position.y = f * height / floors;
+    slab.userData.floor = f + 1;
+    model.add(slab);
+    slab.add(new THREE.LineSegments(new THREE.EdgesGeometry(geometry, 20),
+      new THREE.LineBasicMaterial({ color: 0x34495a })));
+    }
+  }
+  scene.add(model);
+
+  const bounds = new THREE.Box3().setFromObject(model);
+  const centre = bounds.getCenter(new THREE.Vector3());
+  const size = Math.max(...bounds.getSize(new THREE.Vector3()).toArray());
+  const camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 1, size * 20);
+  camera.position.set(centre.x + size, centre.y + size * 0.8, centre.z + size);
+  const controls = new OrbitControls(camera, renderer.domElement);
+  controls.target.copy(centre);
+  controls.update();
+  info.textContent = `Outline from map data. Height about ${Math.round(height)} m (may be a default). No interior data.`;
+  addEventListener('resize', () => {
+    camera.aspect = innerWidth / innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(innerWidth, innerHeight);
+  });
+  const $ = id => document.getElementById(id);
+  const names = ['Ramesh', 'Priya', 'Karthik', 'Meena', 'Imran', 'Anitha'];
+  const shops = ['Grocery', 'Pharmacy', 'Mobile store', 'Bakery', 'Textiles', 'Bank'];
+  let selected = 0;
+
+  function plan() {
+    const rooms = [['Living', 0, 0, 60, 50, '#f4c76b'], ['Kitchen', 60, 0, 40, 32, '#8ecf9e'],
+      ['Bath', 60, 32, 40, 18, '#8cc4e8'], ['Bedroom 1', 0, 50, 50, 50, '#c9a7e0'],
+      ['Bedroom 2', 50, 50, 50, 50, '#ee9f94']];
+    return '<svg viewBox="0 0 100 100">' + rooms.map(([n, x, y, w, h, c]) =>
+      `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${c}" stroke="#333" stroke-width=".8"/>` +
+      `<text x="${x + 3}" y="${y + 9}" font-size="6">${n}</text>`).join('') + '</svg>';
+  }
+
+  function showFloor(floor) {
+    selected = floor;
+    for (const m of model.children) m.material.color.set(m.userData.floor === floor ? 0xf2a93b : 0xc8d3dc);
+    const type = $('type').value;
+    $('detail').innerHTML = '';
+    $('units').innerHTML = `<h3>Floor ${floor}</h3>`;
+    for (let i = 0; i < 6; i++) {
+      const button = document.createElement('button');
+      const door = 'D' + String(i + 1).padStart(2, '0');
+      button.textContent = type === 'Shopping complex' ? shops[(i + floor) % 6] : door;
+      button.onclick = () => {
+        const a = names[(i + floor) % 6], b = names[(i + floor + 2) % 6];
+        $('detail').innerHTML = type === 'Apartments'
+          ? `<p style="position:static">${door}, owner: Sample ${a}</p>${plan()}`
+          : type === 'Shopping complex'
+            ? `<p style="position:static">Shop ${floor}-${i + 1}: Sample ${shops[(i + floor) % 6]}<br>Owner: Sample ${a}</p>`
+            : `<p style="position:static">Unit ${door}<br>Sample ${a}: 60%<br>Sample ${b}: 40%</p>`;
+      };
+      $('units').append(button);
+    }
+  }
+  $('type').onchange = () => { if (selected) showFloor(selected); };
+
+  const ray = new THREE.Raycaster();
+  let down = [0, 0];
+  renderer.domElement.onpointerdown = e => down = [e.clientX, e.clientY];
+  renderer.domElement.onpointerup = e => {
+    if (Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 5) return;
+    ray.setFromCamera(new THREE.Vector2(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2), camera);
+    const hit = ray.intersectObjects(model.children, false)[0];
+    if (hit) showFloor(hit.object.userData.floor);
+  };
+  renderer.setAnimationLoop(() => renderer.render(scene, camera));
+}
+</script>
+</body>
+</html>

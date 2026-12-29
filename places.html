@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fetch Place Data</title>
+<style>body{font-family:system-ui,sans-serif;max-width:900px;margin:auto;padding:20px;color:#26304a}input,button{font:inherit;padding:10px}input{width:min(420px,70%)}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;margin-top:14px}td,th{border:1px solid #dde1ec;padding:6px 8px;text-align:left}</style></head>
+<body><h2>Fetch place data</h2>
+<form><input placeholder="e.g. Fairlands, Salem" aria-label="Place name" required minlength="3"> <button>Fetch</button></form>
+<p id="msg" role="status"></p><div class="scroll"><table id="out"></table></div>
+<p><small>Map data © OpenStreetMap contributors.</small></p>
+<script>
+const form = document.querySelector('form'), msg = document.getElementById('msg'), out = document.getElementById('out');
+const row = (cells, tag) => { const tr = out.insertRow(); cells.forEach(c => { const td = document.createElement(tag || 'td'); td.textContent = c; tr.appendChild(td); }); };
+form.onsubmit = async e => {
+  e.preventDefault(); out.textContent = ''; msg.textContent = 'Fetching… this can take a minute.';
+  try {
+    const d = await (await fetch('/api/place?q=' + encodeURIComponent(form.querySelector('input').value))).json();
+    if (!d.success) { msg.textContent = d.message; return; }
+    msg.textContent = d.places.length + ' records within 1 km of ' + d.name;
+    row(['Name', 'Type', 'Address', 'Floors', 'Distance (km)'], 'th');
+    d.places.slice(0, 200).forEach(p => row([p.label, p.categoryLabel, p.address, p.levels, p.distanceKm]));
+  } catch (err) { msg.textContent = 'Could not reach the server. Start it with npm start.'; }
+};
+</script></body></html>
