@@ -70,13 +70,16 @@ router.post('/download', limit(15), async (req, res) => {
   if (!['pdf', 'word'].includes(format) || !Array.isArray(report?.rows) || !Array.isArray(report?.summary) ||
       report.rows.length > 2000 || !report.rows.every(Array.isArray) || !report.summary.every(Array.isArray))
     return res.status(400).json({ error: 'Invalid report' });
+  const own = req.body.password;
+  if (own !== undefined && !/^[\x20-\x7e]{8,64}$/.test(String(own)))
+    return res.status(400).json({ error: 'Password must be 8 to 64 characters' });
   const item = codes.get(email);
   if (!item || Date.now() > item.until || ++item.tries > 5)
     return res.status(400).json({ error: 'Code expired. Click Download again.' });
   if (String(otp).trim() !== item.otp) return res.status(400).json({ error: 'Wrong code', retry: true });
   codes.delete(email); // one use only
 
-  const password = crypto.randomBytes(6).toString('hex');
+    const password = own !== undefined ? String(own) : crypto.randomBytes(6).toString('hex');
   const rep = {
     title: text(report.title),
     summary: report.summary.map(r => r.map(text)),
@@ -89,7 +92,7 @@ router.post('/download', limit(15), async (req, res) => {
       // docx is built in the browser; the server locks it
       file = await officeCrypto.encrypt(Buffer.from(String(report.docx || ''), 'base64'), { password });
     }
-    await mail(email, 'Password for your ULPIN report',
+    if (own === undefined) await mail(email, 'Password for your ULPIN report',
       `Password to open your ${format === 'pdf' ? 'PDF' : 'Word'} report: ${password}`);
     res.set('Cache-Control', 'no-store').type('application/octet-stream').send(file);
   } catch (err) {
