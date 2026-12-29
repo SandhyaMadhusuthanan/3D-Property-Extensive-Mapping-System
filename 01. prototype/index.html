@@ -8421,6 +8421,22 @@ function initializeULPINMap() {
         ulpinMap.on('mouseenter', 'ulpin-3d-buildings', () => ulpinMap.getCanvas().style.cursor = 'pointer');
         ulpinMap.on('mouseleave', 'ulpin-3d-buildings', () => ulpinMap.getCanvas().style.cursor = '');
         ulpinMap.resize();
+      const map = ulpinMap, c = map.getCenter();
+const showLand = async () => {
+  try {
+    const r = await fetch(`/api/land?lat=${c.lat}&lng=${c.lng}`);
+    if (!r.ok || map.getSource('land')) return;
+    map.addSource('land', { type: 'geojson', data: await r.json() });
+    map.addLayer({ id: 'land', type: 'fill', source: 'land',
+      paint: { 'fill-color': '#4caf50', 'fill-opacity': 0.25 } });
+    map.on('click', 'land', e => {
+      const p = e.features[0].properties;
+      new maplibregl.Popup().setLngLat(e.lngLat)
+        .setText(`${p.landuse}, about ${p.area} m² (OpenStreetMap, unofficial)`).addTo(map);
+    });
+  } catch (err) { console.warn('Land data unavailable', err); }
+};
+map.loaded() ? showLand() : map.once('load', showLand);
     });
 }
 
