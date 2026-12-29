@@ -9102,5 +9102,43 @@ ULPIN.data = (function(){
   };
 })();
 </script>
+<style id="theme-css">
+body:not(.dark){--ink:#1e2438;--ink-dim:#475069;--ink-faint:#6b7387}
+body.dark{--bg:#0b0d12;--panel:#151922;--panel-2:#1f2533;--line:#2e3647;--ink:#eef1f8;--ink-dim:#b9c1d3;--ink-faint:#8d96aa;--indigo-dim:#aab1ff;color-scheme:dark}
+body .content .page, body .content .page .card{--ink:inherit;--ink-dim:inherit;--ink-faint:inherit;color:var(--ink);text-shadow:none}
+body:not(.dark) .content .page, body:not(.dark) .content .page .card{--ink:#1e2438;--ink-dim:#475069;--ink-faint:#6b7387}
+body.dark .content .page, body.dark .content .page .card{--ink:#eef1f8;--ink-dim:#b9c1d3;--ink-faint:#8d96aa}
+body .content{box-shadow:inset 0 0 0 200vmax rgba(247,248,252,.74)}
+body.dark .content{box-shadow:inset 0 0 0 200vmax rgba(8,10,15,.82)}
+body.dark .content .card{background-color:rgba(21,25,34,.96)}
+body.dark :is([style*="background:#fff"],[style*="background: #fff"]){background:var(--panel)!important;color:var(--ink)}
+#theme-btn{border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:12px;padding:10px 14px;font-weight:600;cursor:pointer;white-space:nowrap}
+</style>
+<script id="theme-js">
+(function(){
+  const lum=c=>{const m=/^rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?/.exec(c);return m&&(m[4]===undefined||+m[4]>.5)?(.2126*m[1]+.7152*m[2]+.0722*m[3])/255:null;};
+  const out=[];
+  function walk(rules,wrap){
+    for(const r of rules){
+      if(r.media&&r.cssRules){walk(r.cssRules,'@media '+r.media.mediaText);continue;}
+      if(!r.selectorText||/maplibre|gmap|\.gm-|:root|body\.dark|theme-btn/.test(r.selectorText))continue;
+      const bg=lum(r.style.backgroundColor), fg=lum(r.style.color); let css='';
+      if(bg!==null&&bg>.85)css+='background-color:var(--panel-2);';
+      if(fg!==null&&fg<.45)css+='color:var(--ink);';
+      if(!css)continue;
+      const sel=r.selectorText.split(/,(?![^(]*\))/).map(x=>{x=x.trim();return /^body\b/.test(x)?x.replace(/^body/,'body.dark'):'body.dark '+x;}).join(',');
+      const rule=sel+'{'+css+'}'; out.push(wrap?wrap+'{'+rule+'}':rule);
+    }
+  }
+  for(const sheet of document.styleSheets){try{walk(sheet.cssRules,'');}catch(e){}}
+  const st=document.createElement('style'); st.textContent=out.join('\n'); document.head.append(st);
+  const btn=document.createElement('button'); btn.id='theme-btn'; btn.type='button';
+  function apply(dark){document.body.classList.toggle('dark',dark); btn.textContent=dark?'☀️ Light':'🌙 Dark';}
+  btn.onclick=()=>{const d=!document.body.classList.contains('dark');apply(d);try{localStorage.setItem('ulpin-theme',d?'dark':'light');}catch(e){}};
+  document.querySelector('.topbar .userchip').before(btn);
+  let saved; try{saved=localStorage.getItem('ulpin-theme');}catch(e){}
+  apply(saved==='dark');
+})();
+</script>
 </body>
 </html>
