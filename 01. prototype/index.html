@@ -7193,172 +7193,61 @@ window.PDS={state:()=>S,user:()=>USER,notify:o=>mutate(s=>addNotif(s,o))};
 .rotp-sms .d{font-size:10.5px;color:#80868b;margin-top:6px}
 html body .rotp-sms *{font-weight:400 !important}html body .rotp-sms .f,html body .rotp-sms .h .a{font-weight:700 !important}
 </style>
-<script id="arep-otp-js">
+<script id="arep-download-js">
+/* Email OTP -> server locks the file -> password arrives by email */
 (function(){
-'use strict';
-/* ---------- configuration (edit here) ---------- */
-/* LIVE-MODE BACKEND CONTRACT (the server, not the browser, must own the OTP):
-     POST {endpoint}  {action:'send',  userId, role, mobile, report:{area, format}}   → {ok:true, requestId, expiresAt}
-        server: generate a random 6-digit OTP, store ONLY its hash + expiry, delete/invalidate every earlier OTP for that user, SMS it via your gateway.
-     POST {endpoint}  {action:'verify', requestId, otp}                                → {ok:true} | {ok:false, reason:'invalid'|'expired'|'used'|'locked'|'superseded', attemptsLeft?}
-        server: reject unless it is the user's latest, unexpired, unused OTP; mark it used on success.
-   Never put SMS-gateway keys in this file. */
-window.AREP_OTP_CONFIG=Object.assign({
-  mode:'simulation',          // 'simulation' | 'live'
-  endpoint:'',                // your backend URL (live mode)
-  ttlMs:5*60*1000,            // OTP lifetime
-  maxAttempts:5,              // wrong guesses before the OTP is voided
-  resendCooldownMs:30*1000,   // min wait before "Resend OTP"
-  registeredMobiles:{         // registered number per login id; any login id missing here falls back to the mobile it verified at sign-in
-    OWN100512:'9876543210',   // Mr. Arvind Kumar  (from his owner record)
-    OWNJT4412:'9840123456'    // Mr. Rajesh Kumar  (from his joint-member record)
+  let busy=false;
+  async function api(path, body){
+    const res = await fetch('/api/report/'+path, {method:'POST',
+      headers:{'content-type':'application/json'}, body:JSON.stringify(body)});
+    if(!res.ok){
+      const d = await res.json().catch(()=>({}));
+      throw Object.assign(new Error(d.error || 'Request failed ('+res.status+')'), {retry:d.retry});
+    }
+    return res;
   }
-},window.AREP_OTP_CONFIG||{});
-const CFG=()=>window.AREP_OTP_CONFIG;
-const $=(s,r)=>(r||document).querySelector(s);
-const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const toBase64 = blob => new Promise((ok,no)=>{const f=new FileReader();
+    f.onload=()=>ok(f.result.split(',')[1]); f.onerror=no; f.readAsDataURL(blob);});
 
-/* ---------- session mobile: the number this login verified with OTP ---------- */
-let SESSION_MOBILE='';
-const _showOk=window.otpShowSuccessAndEnter;
-if(typeof _showOk==='function')window.otpShowSuccessAndEnter=function(m){SESSION_MOBILE=String(m||'');return _showOk.apply(this,arguments);};
-
-/* ---------- crypto helpers ---------- */
-function rnd(n){const a=new Uint32Array(1),lim=Math.floor(4294967296/Math.pow(10,n))*Math.pow(10,n);let v;do{crypto.getRandomValues(a);v=a[0];}while(v>=lim);return String(v%Math.pow(10,n)).padStart(n,'0');}
-function salt(){const a=new Uint8Array(16);crypto.getRandomValues(a);return Array.from(a,x=>x.toString(16).padStart(2,'0')).join('');}
-async function digest(s){try{if(crypto.subtle){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s));return Array.from(new Uint8Array(b),x=>x.toString(16).padStart(2,'0')).join('');}}catch(e){}
-  let h1=0xdeadbeef,h2=0x41c6ce57;for(let i=0;i<s.length;i++){const c=s.charCodeAt(i);h1=Math.imul(h1^c,2654435761);h2=Math.imul(h2^c,1597334677);}
-  h1=Math.imul(h1^(h1>>>16),2246822507)^Math.imul(h2^(h2>>>13),3266489909);h2=Math.imul(h2^(h2>>>16),2246822507)^Math.imul(h1^(h1>>>13),3266489909);return (4294967296*(2097151&h2)+(h1>>>0)).toString(16);}
-
-/* ---------- OTP service: local (simulation) ---------- */
-const store=new Map(); /* userId → the ONE currently valid OTP record; replacing the entry is what invalidates earlier OTPs */
-let seq=0;
-const local={
-  async send(ctx){
-    const otp=rnd(6),s=salt(),id='RO-'+(++seq)+'-'+Date.now().toString(36),rec={id,salt:s,exp:Date.now()+CFG().ttlMs,used:false,attempts:0,hash:await digest(s+':'+ctx.userId+':'+id+':'+otp)};
-    store.set(ctx.userId,rec);                       /* ← any earlier OTP for this user is gone from here on */
-    return {ok:true,requestId:id,expiresAt:rec.exp,otp};  /* otp is returned ONLY so the simulated SMS can display it */
-  },
-  async verify(ctx,requestId,code){
-    const r=store.get(ctx.userId);
-    if(!r||r.id!==requestId)return {ok:false,reason:'superseded'};
-    if(r.used)return {ok:false,reason:'used'};
-    if(Date.now()>r.exp){store.delete(ctx.userId);return {ok:false,reason:'expired'};}
-    if(r.attempts>=CFG().maxAttempts){store.delete(ctx.userId);return {ok:false,reason:'locked'};}
-    const h=await digest(r.salt+':'+ctx.userId+':'+r.id+':'+String(code));
-    if(h!==r.hash){r.attempts++;const left=CFG().maxAttempts-r.attempts;if(left<=0){store.delete(ctx.userId);return {ok:false,reason:'locked'};}return {ok:false,reason:'invalid',attemptsLeft:left};}
-    r.used=true;r.hash='';store.delete(ctx.userId);   /* single use: consumed the moment it succeeds */
-    return {ok:true};
-  },
-  void(ctx){store.delete(ctx.userId);}
-};
-/* ---------- OTP service: live backend ---------- */
-const live={
-  async post(b){const r=await fetch(CFG().endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});if(!r.ok)throw new Error('HTTP '+r.status);return r.json();},
-  async send(ctx){if(!CFG().endpoint)throw new Error('no OTP endpoint configured');return this.post({action:'send',userId:ctx.userId,role:ctx.role,mobile:ctx.mobile,report:ctx.report});},
-  async verify(ctx,id,code){return this.post({action:'verify',requestId:id,otp:String(code)});},
-  void(){}
-};
-const svc=()=>CFG().mode==='live'?live:local;
-
-/* ---------- simulated phone SMS ---------- */
-let smsEl=null;
-function showSms(mobile,otp,ctx){hideSms();
-  smsEl=document.createElement('div');smsEl.className='rotp-sms';
-  smsEl.innerHTML=`<div class="h"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="#1a73e8"/><path d="M7 8.5h10v6H11l-3 2.5v-2.5H7z" fill="#fff"/></svg><span class="a">Messages</span><span>•</span><span>now</span></div>
-  <div class="f">VM-ULPIN</div><div class="t">${esc(otp)} is your OTP to access the ULPIN Area Report (${esc(ctx.report.area)}). Valid for ${Math.round(CFG().ttlMs/60000*10)/10} min and usable once. Do not share it with anyone.</div>
-  <div class="d">Demo mode · simulated SMS to +91 ${esc(mask(mobile))} — nothing is sent to a real phone</div>`;
-  smsEl.onclick=hideSms;document.body.appendChild(smsEl);}
-function hideSms(){if(smsEl){smsEl.remove();smsEl=null;}}
-const mask=v=>v.slice(0,2)+'XXXXXX'+v.slice(-2);
-
-/* ---------- context + dialog ---------- */
-function ctxFor(kind){
-  const u=window.PDS&&PDS.user&&PDS.user();if(!u)return {err:'Please sign in to access reports.'};
-  const mobile=(CFG().registeredMobiles||{})[u.uid]||SESSION_MOBILE||'';
-  if(!/^[6-9]\d{9}$/.test(mobile))return {err:'No registered mobile number is on file for this account, so the report cannot be released.'};
-  const area=(typeof AREA_REPORT!=='undefined'&&AREA_REPORT&&AREA_REPORT.areaName)||'Area Report';
-  return {userId:u.uid,role:u.role,name:u.name,mobile,report:{area,format:kind}};}
-function note(t){try{arepMsg(t);}catch(e){}}
-
-function askOtp(ctx){
-  return new Promise(resolve=>{
-    let rec=null,tick=null,busy=false,done=false,sentAt=0;
-    const ov=document.createElement('div');ov.className='rotp-ov show';
-    ov.innerHTML=`<div class="rotp-box" role="dialog" aria-modal="true" aria-label="Verify OTP"><div class="rotp-lock">🔐</div><h3>Verify it’s you</h3>
-    <p class="rotp-what">Area Report — ${esc(ctx.report.area)} · ${esc(ctx.report.format)}</p>
-    <p class="otp-sent-to">A 6-digit OTP has been sent by SMS to <b>+91 ${esc(mask(ctx.mobile))}</b></p>
-    <p class="rotp-timer">Sending…</p>
-    <div class="otp-boxes" id="rotp-boxes">${[0,1,2,3,4,5].map(i=>`<input type="text" inputmode="numeric" maxlength="1" autocomplete="one-time-code" data-i="${i}" aria-label="OTP digit ${i+1}">`).join('')}</div>
-    <div class="rotp-err" id="rotp-err"></div>
-    <div class="rotp-acts"><button class="btn ghost" data-r="cancel">Cancel</button><button class="btn primary" data-r="verify" disabled>Verify &amp; continue</button></div>
-    <p class="otp-resend">Didn’t get the code? <a data-r="resend" class="disabled">Resend OTP</a></p></div>`;
-    document.body.appendChild(ov);
-    const boxes=[...ov.querySelectorAll('#rotp-boxes input')],err=$('#rotp-err',ov),vb=$('[data-r=verify]',ov),rs=$('[data-r=resend]',ov),tm=$('.rotp-timer',ov);
-    const code=()=>boxes.map(b=>b.value).join('');
-    const clear=()=>{boxes.forEach(b=>{b.value='';b.classList.remove('err');});boxes[0].focus();};
-    const setErr=t=>{err.textContent=t||'';boxes.forEach(b=>b.classList.toggle('err',!!t));};
-    const close=ok=>{if(done)return;done=true;clearInterval(tick);document.removeEventListener('keydown',onKey,true);ov.remove();hideSms();if(!ok)svc().void(ctx);resolve(ok);};
-    function onKey(e){if(e.key==='Escape'){e.stopPropagation();note('Report access cancelled — OTP not verified.');close(false);}}
-    document.addEventListener('keydown',onKey,true);
-    function paint(){if(!rec)return;const left=rec.expiresAt-Date.now();
-      if(left<=0){tm.classList.add('exp');tm.innerHTML=rec.locked?'<b>OTP no longer valid</b> — request a new one.':'<b>OTP expired</b> — request a new one.';vb.disabled=true;boxes.forEach(b=>{b.disabled=true;});}
-      else{tm.classList.remove('exp');boxes.forEach(b=>{b.disabled=false;});const s=Math.ceil(left/1000);tm.innerHTML='OTP expires in <b>'+Math.floor(s/60)+':'+String(s%60).padStart(2,'0')+'</b>';vb.disabled=code().length<6;}
-      const cd=sentAt+CFG().resendCooldownMs-Date.now();const can=cd<=0||left<=0;rs.classList.toggle('disabled',!can||busy);rs.textContent=can?'Resend OTP':'Resend OTP in '+Math.ceil(cd/1000)+'s';}
-    async function issue(){
-      busy=true;vb.disabled=true;setErr('');tm.textContent='Sending…';rs.classList.add('disabled');
-      try{const r=await svc().send(ctx);if(!r||r.ok===false)throw new Error('send failed');
-        rec={id:r.requestId,expiresAt:r.expiresAt||Date.now()+CFG().ttlMs};sentAt=Date.now();
-        if(CFG().mode!=='live')showSms(ctx.mobile,r.otp,ctx);
-        clear();
-      }catch(e){rec=null;tm.textContent='';setErr('Could not send the OTP. Access to the report is denied until a new OTP is sent.');rs.classList.remove('disabled');rs.textContent='Resend OTP';sentAt=0;}
-      busy=false;paint();}
-    async function submit(){
-      if(busy||!rec||code().length<6)return;busy=true;vb.disabled=true;const old=vb.innerHTML;vb.textContent='Verifying…';
-      let r;try{r=await svc().verify(ctx,rec.id,code());}catch(e){r={ok:false,reason:'error'};}
-      busy=false;vb.innerHTML=old;
-      if(r&&r.ok){close(true);return;}
-      const why=(r&&r.reason)||'invalid';
-      if(why==='invalid'){setErr('Incorrect OTP.'+(r.attemptsLeft!=null?' '+r.attemptsLeft+' attempt'+(r.attemptsLeft===1?'':'s')+' left.':'')+' Please try again.');clear();}
-      else if(why==='expired'){setErr('This OTP has expired. Request a new one.');clear();}
-      else if(why==='used'){setErr('This OTP was already used. Request a new one.');clear();}
-      else if(why==='locked'){rec.locked=true;rec.expiresAt=0;paint();setErr('Too many incorrect attempts. This OTP is no longer valid — request a new one.');boxes.forEach(b=>{b.value='';});}
-      else if(why==='superseded'){setErr('A newer OTP was issued. Use the latest OTP or request a new one.');clear();}
-      else setErr('Could not verify the OTP. Please try again.');
-      paint();}
-    ov.addEventListener('input',e=>{const t=e.target;if(!t.matches||!t.matches('#rotp-boxes input'))return;t.value=t.value.replace(/\D/g,'').slice(0,1);setErr('');
-      if(t.value&&boxes[+t.dataset.i+1])boxes[+t.dataset.i+1].focus();paint();});
-    ov.addEventListener('keydown',e=>{const t=e.target;if(e.key==='Enter'){e.preventDefault();submit();}
-      if(e.key==='Backspace'&&t.matches&&t.matches('#rotp-boxes input')&&!t.value&&boxes[+t.dataset.i-1])boxes[+t.dataset.i-1].focus();});
-    ov.addEventListener('paste',e=>{const t=e.target;if(!t.matches||!t.matches('#rotp-boxes input'))return;e.preventDefault();
-      const d=((e.clipboardData||window.clipboardData).getData('text')||'').replace(/\D/g,'').slice(0,6);d.split('').forEach((c,i)=>{boxes[i].value=c;});(boxes[Math.min(d.length,5)]).focus();paint();});
-    ov.addEventListener('click',e=>{const r=e.target.closest&&e.target.closest('[data-r]');
-      if(r){const a=r.dataset.r;if(a==='cancel'){note('Report access cancelled — OTP not verified.');close(false);}
-        else if(a==='verify')submit();else if(a==='resend'&&!r.classList.contains('disabled'))issue();return;}
-      if(e.target===ov){note('Report access cancelled — OTP not verified.');close(false);}});
-    tick=setInterval(paint,500);issue();
-  });
-}
-
-/* ---------- guard: wrap every report-access entry point ---------- */
-function guard(name,kind,needs){
-  const orig=window[name];if(typeof orig!=='function')return;
-  window[name]=function(){
-    const args=arguments,self=this;
-    if(needs&&!needs())return orig.apply(self,args);   /* nothing to release → original no-op/early return */
-    const ctx=ctxFor(typeof kind==='function'?kind():kind);
-    if(ctx.err){note(ctx.err);return;}
-    return askOtp(ctx).then(ok=>{if(ok)return orig.apply(self,args);});
-  };
-}
-guard('downloadAreaReportPDF','PDF',()=>typeof AREA_REPORT!=='undefined'&&!!AREA_REPORT);
-guard('downloadAreaReportWord','Word (.docx)',()=>typeof AREA_REPORT!=='undefined'&&!!AREA_REPORT);
-guard('arepViewerRedownload',()=>AREP_LAST_FILE&&AREP_LAST_FILE.kind==='word'?'Word (.docx) — download again':'PDF — download again',()=>typeof AREP_LAST_FILE!=='undefined'&&!!AREP_LAST_FILE);
-guard('arepViewerOpenNewTab',()=>AREP_LAST_FILE&&AREP_LAST_FILE.kind==='word'?'Word (.docx) — open copy':'PDF — open copy',()=>typeof AREP_LAST_FILE!=='undefined'&&!!AREP_LAST_FILE);
-
-/* end of session voids any pending OTP + forgets the session mobile */
-const _lo=window.logout;
-if(typeof _lo==='function')window.logout=function(){store.clear();SESSION_MOBILE='';hideSms();$('.rotp-ov')&&$('.rotp-ov').remove();return _lo.apply(this,arguments);};
+  async function secureDownload(format){
+    const r = AREA_REPORT; if(!r || busy) return;
+    const email = OTP_EMAIL_CONFIRMED;
+    if(!email){ alert('Please sign in again to download reports.'); return; }
+    busy = true;
+    try{
+      arepMsg('Sending a code to '+email+'…');
+      await api('send', {email});
+      const report = {
+        title: 'ULPIN - Area Report: '+r.areaName,
+        summary: [['Report date', r.date], ['Total properties', arepNum(r.total)],
+          ['Houses', arepNum(r.counts.houses)], ['Apartments', arepNum(r.counts.apartments)],
+          ['Shops', arepNum(r.counts.shops)], ['Complexes', arepNum(r.counts.complexes)],
+          ['Vacant plots', arepNum(r.counts.emptyLands)+' of '+r.counts.plots],
+          ['Total land area', arepNum(Math.round(r.landSqft))+' sq.ft']],
+        rows: r.rows.map(x=>[x.ulpin, x.name, x.type, arepOwnerText(x.owner), x.survey, x.address, x.details, x.status])
+      };
+      if(format==='word'){
+        const enc = new TextEncoder();
+        report.docx = await toBase64(arepZip([
+          {name:'[Content_Types].xml', data:enc.encode('<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>')},
+          {name:'_rels/.rels', data:enc.encode('<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>')},
+          {name:'word/document.xml', data:enc.encode(arepDocumentXml(r))}
+        ]));
+      }
+      let otp = prompt('Enter the 6-digit code sent to '+email), res;
+      while(true){
+        if(otp===null){ arepMsg('Download cancelled.'); return; }
+        try{ res = await api('download', {email, otp, format, report}); break; }
+        catch(e){ if(!e.retry) throw e; otp = prompt('Wrong code. Try again:'); }
+      }
+      arepSaveBlob(await res.blob(), arepFileBase()+(format==='pdf'?'.pdf':'.docx'));
+      arepMsg('Downloaded. The password to open it has been emailed to '+email+'.');
+      alert('Downloaded. Check your email for the password to open the file.');
+    }catch(e){ arepMsg(e.message); alert(e.message); }
+    finally{ busy = false; }
+  }
+  window.downloadAreaReportPDF = () => secureDownload('pdf');
+  window.downloadAreaReportWord = () => secureDownload('word');
 })();
 </script>
 
