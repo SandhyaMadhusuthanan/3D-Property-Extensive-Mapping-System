@@ -9140,5 +9140,28 @@ body.dark :is([style*="background:#fff"],[style*="background: #fff"]){background
   apply(saved==='dark');
 })();
 </script>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<style id="pro-ui">
+body:not(.dark){--bg:#f4f6fa;--line:#e3e7ef;--panel-2:#f3f5f9;--indigo:#4655d4;--indigo-dim:#3541b0}
+body.dark{--indigo:#6674ea}
+body,button,input,select,textarea{font-family:Inter,'Segoe UI',system-ui,sans-serif}
+body .content{background:var(--bg);box-shadow:none}
+body.dark .content{box-shadow:none}
+body .content .page h2{font-size:24px;font-weight:700;letter-spacing:-.02em}
+body .content .card,body.dark .content .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:0 1px 2px rgba(16,24,40,.06)}
+body #ulpin-sidebar{background:var(--panel);border-right:1px solid var(--line)}
+body #ulpin-sidebar .nav-item{border-radius:8px;padding-top:9px;padding-bottom:9px;font-size:13.5px;font-weight:500;color:var(--ink-dim);transition:background .15s}
+body #ulpin-sidebar .nav-item:hover{background:var(--panel-2);color:var(--ink)}
+body #ulpin-sidebar .nav-item.active{background:color-mix(in srgb,var(--indigo) 14%,transparent);color:var(--indigo-dim);font-weight:600;box-shadow:inset 3px 0 0 var(--indigo)}
+body #ulpin-sidebar .ic{filter:grayscale(1);opacity:.75}
+body #ulpin-sidebar .active .ic{filter:none;opacity:1}
+body .topbar{background:var(--panel);border-bottom:1px solid var(--line)}
+body .btn{border-radius:8px;font-weight:600;transition:filter .15s}
+body .btn:hover{filter:brightness(.96)}
+body .btn.primary{background:var(--indigo);border-color:var(--indigo);color:#fff}
+body .content input:not([type=checkbox]):not([type=radio]),body .content select,body .topbar input{border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink)}
+body :is(button,input,select,[tabindex]):focus-visible{outline:2px solid var(--indigo);outline-offset:2px}
+body .userchip,body #theme-btn{border:1px solid var(--line);border-radius:999px;box-shadow:none}
+</style>
 </body>
 </html>
