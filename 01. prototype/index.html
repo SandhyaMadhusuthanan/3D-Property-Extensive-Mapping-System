@@ -8979,15 +8979,25 @@ ULPIN.data = (function(){
 })();
 </script>
 <style id="add-css">
-#wl-cards{display:grid;gap:12px;margin-top:16px;max-width:460px}
-.wl-card{border-radius:14px;padding:16px;background:#1f3a5f;color:#fff;line-height:1.7;overflow-wrap:anywhere}
-.wl-card:nth-child(3n+2){background:#1d5c4d}.wl-card:nth-child(3n){background:#5b3a6e}
-.wl-card button{margin-top:8px;border:0;border-radius:8px;padding:7px 14px;background:#fff;color:#1f2a44;cursor:pointer}
-#lk #lk-list>*{border-radius:14px;padding:16px;margin-bottom:10px;background:#1f3a5f;color:#fff}
-#lk #lk-list>*:nth-child(3n+2){background:#1d5c4d}
-#lk #lk-list>*:nth-child(3n){background:#5b3a6e}
-#lk #lk-list>* *{color:inherit}
-#lk #lk-list button{background:rgba(255,255,255,.16)}
+.page[data-page="wallet"] .wl-panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;max-width:920px;overflow:hidden}
+.wl-head{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;padding:22px 24px;border-bottom:1px solid var(--line)}
+.wl-head h2{margin:0 0 4px;font-size:20px;color:var(--ink)}.wl-head p{margin:0;font-size:13px;color:var(--ink-dim)}
+.wl-card{display:flex;align-items:center;flex-wrap:wrap;gap:14px;padding:14px 24px;border-bottom:1px solid var(--line)}
+.wl-card:last-child{border-bottom:0}
+.wl-type{width:44px;height:44px;border-radius:10px;background:var(--panel-2);color:var(--indigo-dim);display:grid;place-items:center;font-size:11px;font-weight:700;flex:none}
+.wl-main{flex:1;min-width:200px;overflow-wrap:anywhere;font-size:12px;color:var(--ink-dim);line-height:1.6}
+.wl-main b{display:block;font-size:14px;color:var(--ink)}
+.wl-status{font-size:12px;font-weight:600;padding:3px 10px;border-radius:999px;border:1px solid var(--line);color:var(--ink-dim)}
+.wl-empty{padding:44px 24px;text-align:center;color:var(--ink-dim);font-size:13px}
+#lk{border:0;border-radius:16px;outline:none;box-shadow:0 24px 64px rgba(15,23,42,.28);max-width:520px;width:calc(100% - 32px)}
+#lk::backdrop{background:rgba(15,23,42,.55)}
+#lk h3{font-size:19px;margin:0 0 4px}#lk .lk-subtitle{font-weight:400;font-size:13px;margin:0}
+#lk .lk-head{border-bottom:1px solid var(--line);padding-bottom:16px;margin-bottom:16px}
+#lk #lk-lock input{width:100%;box-sizing:border-box;font-size:14px;padding:11px 13px;margin-bottom:10px}
+#lk #lk-lock input:focus{outline:2px solid var(--indigo);outline-offset:1px}
+#lk #lk-go{margin-right:8px}
+#lk #lk-erase{border:0;background:none;float:right;font-size:12.5px}
+#lk #lk-list>*{border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:8px}
 #pw-ask{border:0;border-radius:14px;padding:20px;width:min(340px,92vw)}
 #pw-ask input[type=password]{width:100%;box-sizing:border-box;padding:9px;margin:4px 0}
 </style>
@@ -9025,7 +9035,7 @@ ULPIN.data = (function(){
   side.querySelector('[data-nav="myprops"]').insertAdjacentHTML('afterend',
     '<div class="nav-item" data-nav="wallet" onclick="showPage(\'wallet\')"><span class="ic">👛</span> Wallet / DocLoc</div>');
   const page=document.createElement('div'); page.className='page'; page.dataset.page='wallet';
-  page.innerHTML='<h2>Wallet / DocLoc</h2><p class="page-sub">Documents you upload in My Documents appear here automatically.</p><button type="button" class="btn ghost sm">🔒 Encrypted locker</button><div id="wl-cards"></div>';
+  page.innerHTML='<div class="wl-panel"><div class="wl-head"><div><h2>Wallet / DocLoc</h2><p>Documents uploaded in My Documents</p></div><button type="button" class="btn ghost sm">Encrypted locker</button></div><div id="wl-cards"></div></div>';
   content.append(page);
   const list=page.querySelector('#wl-cards');
   page.querySelector('button').onclick=()=>{document.getElementById('lk-lockbtn').click(); document.getElementById('lk').showModal();};
@@ -9046,13 +9056,14 @@ ULPIN.data = (function(){
   function render(){
     const user=window.PDS&&PDS.user(); list.replaceChildren(); if(!user)return;
     const docs=PDS.state().docs.filter(d=>!d.deleted&&d.source==='upload'&&d.uploader&&d.uploader.uid===user.uid);
-    if(!docs.length){list.textContent='No documents yet. Upload one in My Documents.';return;}
+    if(!docs.length){list.innerHTML='<div class="wl-empty"><b>No documents yet</b><br>Files you upload in My Documents will be listed here.</div>';return;}
     docs.forEach(d=>{
       const v=d.versions[d.versions.length-1], card=document.createElement('div'); card.className='wl-card';
-      for(const text of [v.name, d.prop+(d.number?' · '+d.number:''), d.status+' · '+new Date(d.at).toLocaleDateString('en-IN')]){
-        const line=document.createElement('div'); line.textContent=text; card.append(line);
-      }
-      const b=document.createElement('button'); b.type='button'; b.textContent='Download';
+      const el=(cls,text)=>{const x=document.createElement('div'); x.className=cls; if(text)x.textContent=text; return x;};
+      const main=el('wl-main'), name=document.createElement('b'); name.textContent=v.name;
+      main.append(name, el('',d.prop+(d.number?' · '+d.number:'')), el('','Uploaded '+new Date(d.at).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'})));
+      card.append(el('wl-type',v.mime==='application/pdf'?'PDF':'IMG'), main, el('wl-status',d.status));
+      const b=document.createElement('button'); b.type='button'; b.className='btn ghost sm'; b.textContent='Download';
       b.onclick=()=>save(v).catch(()=>alert('Could not open the file.'));
       card.append(b); list.append(card);
     });
