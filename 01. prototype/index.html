@@ -8670,5 +8670,30 @@ window.addEventListener('beforeunload',disposeViewer);
 </script>
 
 <script src="assistant.js"></script>
+<script id="eye-js">
+/* show / hide button for the password boxes on login and sign-up */
+(function(){
+  const eye='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>';
+  const items=[];
+  ['password','password2','signup-invite-code'].forEach(id=>{
+    const input=document.getElementById(id); if(!input) return;
+    const wrap=document.createElement('div'); wrap.style.position='relative';
+    input.before(wrap); wrap.appendChild(input);
+    input.style.paddingRight='44px';
+    const btn=document.createElement('button'); btn.type='button';
+    btn.style.cssText='position:absolute;right:6px;top:50%;transform:translateY(-50%);width:34px;height:34px;display:flex;align-items:center;justify-content:center;background:none;border:0;cursor:pointer;color:#64748b';
+    const set=show=>{
+      input.type=show?'text':'password';
+      btn.innerHTML=eye+(show?'<path d="M4 4l16 16"/>':'')+'</svg>';
+      btn.title=show?'Hide password':'Show password';
+      btn.setAttribute('aria-label',btn.title);
+    };
+    btn.onclick=()=>set(input.type==='password');
+    set(false); wrap.appendChild(btn); items.push(set);
+  });
+  const reset=window.resetLoginFlow;
+  window.resetLoginFlow=function(){ items.forEach(set=>set(false)); return reset.apply(this,arguments); };
+})();
+</script>
 </body>
 </html>
