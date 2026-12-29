@@ -8979,8 +8979,10 @@ ULPIN.data = (function(){
 })();
 </script>
 <style id="add-css">
-#wl-btn{display:none;position:fixed;left:16px;bottom:16px;z-index:1030;border:0;border-radius:999px;padding:11px 18px;background:#1f2a44;color:#fff;font-weight:700;cursor:pointer}
-#app.show ~ #wl-btn{display:block}
+#wl-cards{display:grid;gap:12px;margin-top:16px;max-width:460px}
+.wl-card{border-radius:14px;padding:16px;background:#1f3a5f;color:#fff;line-height:1.7;overflow-wrap:anywhere}
+.wl-card:nth-child(3n+2){background:#1d5c4d}.wl-card:nth-child(3n){background:#5b3a6e}
+.wl-card button{margin-top:8px;border:0;border-radius:8px;padding:7px 14px;background:#fff;color:#1f2a44;cursor:pointer}
 #lk #lk-list>*{border-radius:14px;padding:16px;margin-bottom:10px;background:#1f3a5f;color:#fff}
 #lk #lk-list>*:nth-child(3n+2){background:#1d5c4d}
 #lk #lk-list>*:nth-child(3n){background:#5b3a6e}
@@ -9017,27 +9019,46 @@ ULPIN.data = (function(){
 })();
 </script>
 <script id="wallet-js">
-/* Wallet = the existing encrypted Document Locker, plus files uploaded elsewhere in the app. */
+/* Wallet / DocLoc: a permanent sidebar page showing everything uploaded in My Documents. */
 (function(){
-  const dlg=document.getElementById('lk'), files=document.getElementById('lk-files'); if(!dlg||!files)return;
-  const btn=document.createElement('button'); btn.id='wl-btn'; btn.type='button'; document.body.append(btn);
-  dlg.querySelector('h3').textContent='My Wallet';
-  let queue=[];
-  const label=()=>btn.textContent='👛 My Wallet'+(queue.length?' ('+queue.length+' to save)':'');
-  function flush(){
-    if(!queue.length||files.style.display==='none'||!dlg.open)return;
-    const input=files.querySelector('input[multiple]'), dt=new DataTransfer();
-    queue.forEach(f=>dt.items.add(f)); queue=[]; label();
-    input.files=dt.files; input.dispatchEvent(new Event('change',{bubbles:true}));
+  const side=document.getElementById('ulpin-sidebar'), content=document.querySelector('.content');
+  side.querySelector('[data-nav="myprops"]').insertAdjacentHTML('afterend',
+    '<div class="nav-item" data-nav="wallet" onclick="showPage(\'wallet\')"><span class="ic">👛</span> Wallet / DocLoc</div>');
+  const page=document.createElement('div'); page.className='page'; page.dataset.page='wallet';
+  page.innerHTML='<h2>Wallet / DocLoc</h2><p class="page-sub">Documents you upload in My Documents appear here automatically.</p><button type="button" class="btn ghost sm">🔒 Encrypted locker</button><div id="wl-cards"></div>';
+  content.append(page);
+  const list=page.querySelector('#wl-cards');
+  page.querySelector('button').onclick=()=>{document.getElementById('lk-lockbtn').click(); document.getElementById('lk').showModal();};
+
+  const read=key=>new Promise((ok,no)=>{
+    const r=indexedDB.open('ulpin_pds',1);
+    r.onupgradeneeded=()=>r.result.createObjectStore('files');
+    r.onerror=()=>no(r.error);
+    r.onsuccess=()=>{const q=r.result.transaction('files').objectStore('files').get(key);
+      q.onsuccess=()=>{r.result.close();ok(q.result);}; q.onerror=()=>no(q.error);};
+  });
+  async function save(v){
+    const rec=await read(v.key);
+    if(!rec)return alert('This file is not stored on this device.');
+    const a=document.createElement('a'); a.href=URL.createObjectURL(rec.blob); a.download=v.name; a.click();
+    setTimeout(()=>URL.revokeObjectURL(a.href),1000);
   }
-  document.addEventListener('change',e=>{
-    const t=e.target; if(t.type!=='file'||dlg.contains(t))return;
-    queue.push(...t.files); label();
-  },true);
-  new MutationObserver(flush).observe(files,{attributes:true,attributeFilter:['style']});
-  btn.onclick=()=>{document.getElementById('lk-lockbtn').click(); dlg.showModal();};
-  const out=window.logout; window.logout=function(){queue=[];label();return out.apply(this,arguments);};
-  label();
+  function render(){
+    const user=window.PDS&&PDS.user(); list.replaceChildren(); if(!user)return;
+    const docs=PDS.state().docs.filter(d=>!d.deleted&&d.source==='upload'&&d.uploader&&d.uploader.uid===user.uid);
+    if(!docs.length){list.textContent='No documents yet. Upload one in My Documents.';return;}
+    docs.forEach(d=>{
+      const v=d.versions[d.versions.length-1], card=document.createElement('div'); card.className='wl-card';
+      for(const text of [v.name, d.prop+(d.number?' · '+d.number:''), d.status+' · '+new Date(d.at).toLocaleDateString('en-IN')]){
+        const line=document.createElement('div'); line.textContent=text; card.append(line);
+      }
+      const b=document.createElement('button'); b.type='button'; b.textContent='Download';
+      b.onclick=()=>save(v).catch(()=>alert('Could not open the file.'));
+      card.append(b); list.append(card);
+    });
+  }
+  const show=window.showPage;
+  window.showPage=function(id){const r=show.apply(this,arguments); if(id==='wallet')render(); return r;};
 })();
 </script>
 <script id="report-password-js">
