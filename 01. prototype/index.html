@@ -5524,8 +5524,24 @@ async function downloadAreaReportPDF(){
   }
   await arepStepProgress('Laying out pages…', 45);
 
+  const email = OTP_EMAIL_CONFIRMED || prompt('Your email');
+  const post = async (path, body) => {
+    const res = await fetch('/api/report/' + path, { method: 'POST',
+      headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Request failed');
+    return data;
+  };
+  let password;
+  try {
+    await post('send', { email });
+    const otp = prompt('Enter the code sent to ' + email);
+    ({ password } = await post('verify', { email, otp }));
+  } catch (err) { arepHideProgress(); alert(err.message); return; }
+
   const { jsPDF } = window.jspdf;
-  const doc = new jsPDF({orientation:'landscape', unit:'mm', format:'a4'});
+  const doc = new jsPDF({orientation:'landscape', unit:'mm', format:'a4',
+    encryption: { userPassword: password, ownerPassword: crypto.randomUUID(), userPermissions: ['print'] }});
   const PW = 297, PH = 210, M = 12;
   const cols = [
     {k:'ulpin',   h:'ULPIN ID',      w:38},
