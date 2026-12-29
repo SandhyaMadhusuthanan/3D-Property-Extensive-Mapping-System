@@ -8716,5 +8716,359 @@ window.addEventListener('beforeunload',disposeViewer);
   window.resetLoginFlow=function(){ items.forEach(set=>set(false)); return reset.apply(this,arguments); };
 })();
 </script>
+<script id="ulpin-core">
+/* ======================================================================
+   MODULE 1 — CONFIG + SHARED UTILITIES
+   Edit ULPIN.config to plug in real services. Never put secret API keys
+   here: anything in this file is visible to every visitor.
+====================================================================== */
+window.ULPIN = window.ULPIN || {};
+ULPIN.config = Object.assign({
+  data:    {provider:'sample', baseUrl:''},      // 'sample' | 'rest' (your government-records backend)
+  ai:      {endpoint:'', timeoutMs:15000},        // your backend that calls a production AI model
+  location:{autoStart:true, minMoveMeters:250, pollMs:60000},
+  geocoder:{timeoutMs:6000}
+}, window.ULPIN_CONFIG || {});
+
+ULPIN.util = (function(){
+  const esc = s => String(s==null?'':s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  /* Place names come from outside services and end up in HTML/SVG, so strip markup characters at the source. */
+  const clean = (s,max=90) => String(s==null?'':s).replace(/[<>"'`\\&{}]/g,'').replace(/\s+/g,' ').trim().slice(0,max);
+  const slug = s => String(s||'').toLowerCase().replace(/[^a-z0-9\u0080-\uffff]+/g,'-').replace(/^-|-$/g,'') || 'area';
+  const km = (a,b) => { const r=Math.PI/180, dLat=(b.lat-a.lat)*r, dLng=(b.lng-a.lng)*r;
+    const h=Math.sin(dLat/2)**2+Math.cos(a.lat*r)*Math.cos(b.lat*r)*Math.sin(dLng/2)**2; return 12742*Math.asin(Math.sqrt(h)); };
+  const fmtKm = d => d<1 ? Math.round(d*1000)+' m' : d.toFixed(d<10?1:0)+' km';
+  async function getJSON(url, opts={}, ms=ULPIN.config.geocoder.timeoutMs){
+    const c=new AbortController(), t=setTimeout(()=>c.abort(), ms);
+    try{ const r=await fetch(url, Object.assign({signal:c.signal, headers:{'Accept':'application/json'}}, opts));
+      if(!r.ok) throw new Error('HTTP '+r.status); return await r.json(); }
+    finally{ clearTimeout(t); }
+  }
+  return {esc, clean, slug, km, fmtKm, getJSON};
+})();
+</script>
+<script id="ulpin-geo">
+/* ======================================================================
+   MODULE 2 — GEOCODER (coordinates <-> place names)
+   OpenStreetMap Nominatim first, BigDataCloud second (GPS fixes only),
+   then a small offline list of Indian cities. Swap this object to use
+   Google, Mappls, Bhuvan, etc.
+====================================================================== */
+ULPIN.geocoder = (function(){
+  const {clean, km, getJSON} = ULPIN.util;
+  /* [city, district, state, lat, lng] — approximate city centres for offline use */
+  const CITIES = [
+    ['Coimbatore','Coimbatore','Tamil Nadu',11.0168,76.9558],['Salem','Salem','Tamil Nadu',11.6643,78.1460],['Vellore','Vellore','Tamil Nadu',12.9165,79.1325],
+    ['Chennai','Chennai','Tamil Nadu',13.0827,80.2707],['Madurai','Madurai','Tamil Nadu',9.9252,78.1198],['Tiruchirappalli','Tiruchirappalli','Tamil Nadu',10.7905,78.7047],
+    ['Tiruppur','Tiruppur','Tamil Nadu',11.1085,77.3411],['Erode','Erode','Tamil Nadu',11.3410,77.7172],['Tirunelveli','Tirunelveli','Tamil Nadu',8.7139,77.7567],
+    ['Thoothukudi','Thoothukudi','Tamil Nadu',8.7642,78.1348],['Thanjavur','Thanjavur','Tamil Nadu',10.7870,79.1378],['Dindigul','Dindigul','Tamil Nadu',10.3673,77.9803],
+    ['Kanchipuram','Kanchipuram','Tamil Nadu',12.8342,79.7036],['Hosur','Krishnagiri','Tamil Nadu',12.7409,77.8253],['Nagercoil','Kanniyakumari','Tamil Nadu',8.1833,77.4119],
+    ['Karur','Karur','Tamil Nadu',10.9601,78.0766],['Namakkal','Namakkal','Tamil Nadu',11.2189,78.1674],['Cuddalore','Cuddalore','Tamil Nadu',11.7480,79.7714],
+    ['Pollachi','Coimbatore','Tamil Nadu',10.6580,77.0080],['Ooty','Nilgiris','Tamil Nadu',11.4102,76.6950],['Puducherry','Puducherry','Puducherry',11.9416,79.8083],
+    ['Bengaluru','Bengaluru Urban','Karnataka',12.9716,77.5946],['Mysuru','Mysuru','Karnataka',12.2958,76.6394],['Mangaluru','Dakshina Kannada','Karnataka',12.9141,74.8560],
+    ['Kochi','Ernakulam','Kerala',9.9312,76.2673],['Thiruvananthapuram','Thiruvananthapuram','Kerala',8.5241,76.9366],['Kozhikode','Kozhikode','Kerala',11.2588,75.7804],['Palakkad','Palakkad','Kerala',10.7867,76.6548],
+    ['Hyderabad','Hyderabad','Telangana',17.3850,78.4867],['Vijayawada','NTR','Andhra Pradesh',16.5062,80.6480],['Visakhapatnam','Visakhapatnam','Andhra Pradesh',17.6868,83.2185],['Tirupati','Tirupati','Andhra Pradesh',13.6288,79.4192],
+    ['Mumbai','Mumbai','Maharashtra',19.0760,72.8777],['Pune','Pune','Maharashtra',18.5204,73.8567],['Nagpur','Nagpur','Maharashtra',21.1458,79.0882],
+    ['Delhi','New Delhi','Delhi',28.6139,77.2090],['Kolkata','Kolkata','West Bengal',22.5726,88.3639],['Ahmedabad','Ahmedabad','Gujarat',23.0225,72.5714],
+    ['Jaipur','Jaipur','Rajasthan',26.9124,75.7873],['Lucknow','Lucknow','Uttar Pradesh',26.8467,80.9462],['Bhopal','Bhopal','Madhya Pradesh',23.2599,77.4126],
+    ['Patna','Patna','Bihar',25.5941,85.1376],['Bhubaneswar','Khordha','Odisha',20.2961,85.8245],['Chandigarh','Chandigarh','Chandigarh',30.7333,76.7794],['Guwahati','Kamrup Metropolitan','Assam',26.1445,91.7362]
+  ].map(c=>({city:c[0],district:c[1],state:c[2],lat:c[3],lng:c[4]}));
+
+  const tidy = s => clean(s).replace(/\s+(City\s+)?(Municipal\s+)?(Corporation|District|Municipality|Taluk)$/i,'').replace(/^Bangalore$/i,'Bengaluru').trim();
+  const nearestKnown = p => CITIES.map(c=>({c, d:km(p,c)})).sort((a,b)=>a.d-b.d)[0];
+
+  function fromOSM(j, lat, lng){
+    const a=j.address||{};
+    const city=tidy(a.city||a.town||a.municipality||a.village||a.city_district||a.county||a.state_district);
+    if(!city) return null;
+    return {lat, lng, city, district:tidy(a.state_district||a.county||city), state:clean(a.state),
+      locality:clean(a.suburb||a.neighbourhood||a.residential||a.quarter||a.city_district||a.village||a.road),
+      address:clean(j.display_name,220)};
+  }
+  function offline(lat,lng){
+    const n=nearestKnown({lat,lng});
+    if(n.d<=30) return {lat,lng,city:n.c.city,district:n.c.district,state:n.c.state,locality:'',address:`Near ${n.c.city}, ${n.c.state} (approximate)`,approx:true};
+    const tag=lat.toFixed(2)+', '+lng.toFixed(2);
+    return {lat,lng,city:'Area '+tag,district:'',state:'',locality:'',address:'Coordinates '+tag+' (place name unavailable)',approx:true};
+  }
+  const cache=new Map();
+  let lastCall=0;
+  async function reverse(lat,lng,{fromDevice=false}={}){
+    const key=lat.toFixed(3)+','+lng.toFixed(3);
+    if(cache.has(key)) return Object.assign({}, cache.get(key), {lat,lng});
+    const wait=lastCall+1100-Date.now(); if(wait>0) await new Promise(r=>setTimeout(r,wait));   // Nominatim: max 1 request/second
+    lastCall=Date.now();
+    let place=null;
+    try{ place=fromOSM(await getJSON(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=16&addressdetails=1&accept-language=en&lat=${lat}&lon=${lng}`), lat, lng); }catch(e){}
+    if(!place && fromDevice){ try{
+      const j=await getJSON(`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lng}&localityLanguage=en`);
+      const city=tidy(j.city||j.locality);
+      if(city) place={lat,lng,city,district:'',state:clean(j.principalSubdivision),locality:clean(j.locality!==j.city?j.locality:''),
+        address:clean([j.locality,j.city,j.principalSubdivision,j.countryName].filter(Boolean).join(', '),220)};
+    }catch(e){} }
+    if(place){ cache.set(key,place); return place; }
+    return offline(lat,lng);
+  }
+  async function search(q){
+    const j=await getJSON(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&addressdetails=1&accept-language=en&countrycodes=in&q=${encodeURIComponent(q)}`);
+    return j.map(r=>fromOSM(r,+r.lat,+r.lon)).filter(Boolean);
+  }
+  function fromCity(c){ return {lat:c.lat,lng:c.lng,city:c.city,district:c.district,state:c.state,locality:'',address:`${c.city}, ${c.state}, India`}; }
+  function localSearch(q){
+    const t=q.trim().toLowerCase(); if(!t) return [];
+    return CITIES.filter(c=>c.city.toLowerCase().includes(t)||t.includes(c.city.toLowerCase())).slice(0,6).map(fromCity);
+  }
+  return {CITIES, reverse, search, localSearch, fromCity, nearestKnown};
+})();
+</script>
+<script id="ulpin-data">
+/* ======================================================================
+   MODULE 3 — PROPERTY DATA
+   Every provider returns the SAME dataset shape:
+     {key, city, state, isSample, AREAS, APARTMENTS, SHOPS, COMPLEXES,
+      LAND_LAYOUTS, JOINT_LANDS, AMENITIES, LAND_RATES}
+   The existing pages read the global arrays, so activate() swaps their
+   contents in place and all sections follow the same active location.
+====================================================================== */
+ULPIN.data = (function(){
+  const {clean, slug, km, getJSON} = ULPIN.util;
+  const ARRAYS = {AREAS, APARTMENTS, SHOPS, COMPLEXES, LAND_LAYOUTS, JOINT_LANDS};
+  const OBJECTS = {AMENITIES, LAND_RATES};
+  const HOME_CENTRE = {lat:11.6643, lng:78.1460}, HOME_RADIUS_KM = 18;
+
+  function snapshot(meta){
+    const d=Object.assign({}, meta);
+    Object.keys(ARRAYS).forEach(k=>d[k]=ARRAYS[k].slice());
+    Object.keys(OBJECTS).forEach(k=>d[k]=Object.assign({}, OBJECTS[k]));
+    return d;
+  }
+  /* The original hand-curated Salem records stay exactly as they were. */
+  const HOME = snapshot({key:'salem', city:'Salem', state:'Tamil Nadu', isSample:true, center:HOME_CENTRE});
+  const cache = new Map([[HOME.key, HOME]]);
+  let active = HOME;
+
+  const isHome = place => !!place && (place.lat!=null ? km(place, HOME_CENTRE)<=HOME_RADIUS_KM : /^salem$/i.test(place.city||''));
+  const keyFor = place => isHome(place) ? 'salem' : slug(place.city)+(place.state?'--'+slug(place.state):'');
+
+  /* ---------- deterministic sample generator ---------- */
+  const rnd = seed => { let h=hashStr(seed)||1; return n => { h^=h<<13; h>>>=0; h^=h>>>17; h^=h<<5; h>>>=0; return h%n; }; };
+  const STATE_CODES={'tamil nadu':'TN','kerala':'KL','karnataka':'KA','andhra pradesh':'AP','telangana':'TS','maharashtra':'MH','delhi':'DL','west bengal':'WB','gujarat':'GJ','rajasthan':'RJ','uttar pradesh':'UP','madhya pradesh':'MP','bihar':'BR','odisha':'OD','puducherry':'PY','assam':'AS','chandigarh':'CH'};
+  const ZONES=[['North Zone',0.018,0],['East Zone',0,0.02],['South Zone',-0.018,0],['West Zone',0,-0.02]];
+  const APT_NAMES=['Green Meadows','Lotus','Sai Krishna','Palm Grandeur','Kurinji','Marutham','Sunlit Court','Jasmine','Silver Springs','Orchid Nest','Temple View','Riverstone'];
+  const APT_SUFFIX=['Apartments','Residency','Enclave','Towers'];
+  const SHOP_KINDS=[['Provision Stores','Retail'],['Medicals','Retail — Pharmacy'],['Electronics','Retail — Electronics'],['Textiles','Retail — Textiles'],['Bakery','Retail — Food'],['Hardware','Retail — Hardware']];
+  const SHOP_NAMES=['Sri Murugan','Annai','Royal','New Star','Vetri','Lakshmi','City','Classic'];
+
+  function addLocality(ds, name, lat, lng){
+    const id=ds.code.toLowerCase()+'-'+slug(name)+'-'+(hashStr(name)%1000);
+    if(ds.AREAS.some(a=>a.id===id)) return id;
+    const i=ds.AREAS.length+1, L=String(i).padStart(2,'0'), r=rnd(ds.key+'|'+name);
+    const full=name.toLowerCase().includes(ds.city.toLowerCase())?name:name+', '+ds.city;
+    const addr=full+(ds.state?', '+ds.state:'');
+    const uid=(t,n)=>`DEMO-${t}-${ds.code}-${L}${String(n).padStart(2,'0')}`;
+    ds.AREAS.push({id, name:full, lat, lng, q:lat==null?addr:'',
+      about:`SAMPLE DATA for ${full}. These records are generated for demonstration and do not describe real properties or owners.`,
+      landmarks:['Sample locality records','Generated for demonstration','Not verified by any authority']});
+    const nApt=2+r(2);
+    for(let n=1;n<=nApt;n++){
+      const upper=2+r(3), per=2+r(2), plot=(6+r(8))*1000+r(9)*100;
+      ds.APARTMENTS.push({id:`apt-${id}-${n}`, type:'apartment', ulpin:uid('APT',n), name:APT_NAMES[(r(APT_NAMES.length)+n)%APT_NAMES.length]+' '+APT_SUFFIX[r(4)]+' (Sample)',
+        area:id, addr, status:'Completed', usage:'Residential', photo:APT_PHOTOS[r(APT_PHOTOS.length)],
+        floorsCount:upper+1, floorHeightFt:10, footprint:{l:50+r(20),w:44+r(16)}, plotArea:plot.toLocaleString('en-IN')+' sq.ft',
+        builtUp:Math.round(plot*(upper+1)*0.66).toLocaleString('en-IN')+' sq.ft', yearBuilt:2018+r(8), floors:mkFloors(upper,per)});
+    }
+    const nShop=2+r(2);
+    for(let n=1;n<=nShop;n++){
+      const kind=SHOP_KINDS[r(SHOP_KINDS.length)], occupancy=['owner-run','rented','leased','vacant'][(r(4)+n)%4];
+      ds.SHOPS.push({id:`shop-${id}-${n}`, type:'shop', ulpin:uid('SHP',n), name:SHOP_NAMES[(r(SHOP_NAMES.length)+n)%SHOP_NAMES.length]+' '+kind[0]+' (Sample)',
+        area:id, addr, status:occupancy==='vacant'?'Vacant':'Occupied', usage:kind[1], shopArea:(300+r(20)*50)+' sq.ft', frontage:(10+r(20))+' ft', occupancy, photo:''});
+    }
+    if(i%2===1){
+      const plot=(10+r(8))*1000;
+      ds.COMPLEXES.push({id:`cmplx-${id}`, type:'complex', ulpin:uid('CPX',1), name:name.split(',')[0]+' Trade Centre (Sample)', area:id, addr, status:'Completed',
+        usage:'Mixed-use (Shops + Offices)', photo:'', floorsCount:3, floorHeightFt:11, footprint:{l:80,w:50}, plotArea:plot.toLocaleString('en-IN')+' sq.ft',
+        builtUp:Math.round(plot*2.6).toLocaleString('en-IN')+' sq.ft', yearBuilt:2019+r(6), floors:mkFloors(2,4)});
+    }
+    const rows=3, cols=4+r(3), plots=[]; let n=1;
+    for(let y=0;y<rows;y++) for(let x=0;x<cols;x++,n++){
+      const pid=uid('PLOT',n), status=r(4)===0?'vacant':'sold', ready=status==='sold'||r(2)===0, pattaNo=ready?uid('PTA',n):null;
+      const v={saleDeed:ready,ec:ready,surveyNo:ready,sellerAadhaar:ready,officerApproval:ready};
+      plots.push({id:pid, row:y, col:x, status, lengthFt:40, widthFt:60, areaSqft:2400, facing:['East','West','North','South'][n%4], govProject:null,
+        surveyNo:`${100+r(200)}/${y+1}${String.fromCharCode(65+x)}`,
+        patta:{status:ready?'active':'not_available', pattaNo, purchased:status==='sold', verification:v,
+          history:ready?[{date:'15-06-2024', action:`Sample patta entry linked to ULPIN ${pid}.`}]:[]}});
+    }
+    ds.LAND_LAYOUTS.push({id:`land-${id}`, name:name.split(',')[0]+' Layout (Sample)', area:id, addr, rows, cols, plots});
+
+    const people=Array.from({length:4},(_,k)=>genPerson(id+':joint:'+k));
+    const shares=[[25,25,25,25],[40,25,20,15],[50,20,15,15]][r(3)], acres=1+r(3), total=acres*(30+r(30))*100000;
+    ds.JOINT_LANDS.push({id:`jl-${id}`, ulpin:uid('JL',1), name:name.split(',')[0]+' Joint Farmland (Sample)', addr, areaId:id,
+      area:`${acres} Acres (${acres*100} Cents)`, type:shares[0]===25?'Joint / Co-ownership (Equal Shares)':'Joint / Co-ownership (Unequal Shares)',
+      purchaseDate:'12-07-2024', totalValue:total, example:'Sample co-ownership record',
+      members:people.map((p,k)=>({name:p.name, aadhaar:p.aadhaar, mobile:p.mobile, email:p.email, contribution:total*shares[k]/100, sharePct:shares[k],
+        role:k?'Co-owner':'Lead Applicant', acquiredVia:'Original Registration'})),
+      history:[{date:'12-07-2024', action:`Sample land registered under shared ULPIN ${uid('JL',1)} — 4 members`, type:'registration'}]});
+
+    const am=(t,label)=>[{name:`Sample ${label}, ${name.split(',')[0]}`, distance:(0.3+r(18)/10).toFixed(1)+' km'}];
+    ds.AMENITIES[id]={transport:am('t','Bus Stop'), schools:am('s','Govt. School'), hospitals:am('h','Govt. Health Centre')};
+    const g=250000+r(40)*10000;
+    ds.LAND_RATES[id]={street:full, guideline:g, base:Math.round(g*1.33), cagr:0.06+r(16)/1000};
+    return id;
+  }
+
+  const SampleProvider = {
+    name:'sample',
+    async getDataset(place){
+      const key=keyFor(place);
+      let ds=cache.get(key);
+      if(!ds){
+        const known=ULPIN.geocoder.CITIES.find(c=>c.city.toLowerCase()===place.city.toLowerCase());
+        const centre = known || (place.lat!=null ? {lat:+place.lat.toFixed(3), lng:+place.lng.toFixed(3)} : null);
+        const cons=(place.city.toUpperCase().replace(/[^A-Z]/g,'')||'XXX');
+        const code=(STATE_CODES[(place.state||'').toLowerCase()]||'IN')+'-'+(cons[0]+cons.slice(1).replace(/[AEIOU]/g,'')+'XX').slice(0,3);
+        ds={key, city:place.city, state:place.state, district:place.district, code, isSample:true, center:centre,
+          AREAS:[],APARTMENTS:[],SHOPS:[],COMPLEXES:[],LAND_LAYOUTS:[],JOINT_LANDS:[],AMENITIES:{},LAND_RATES:{}};
+        cache.set(key,ds);
+        if(place.locality) addLocality(ds, place.locality, place.lat, place.lng);
+        else addLocality(ds, 'City Centre', centre&&centre.lat, centre&&centre.lng);
+        ZONES.forEach(z=>addLocality(ds, z[0], centre&&+(centre.lat+z[1]).toFixed(4), centre&&+(centre.lng+z[2]).toFixed(4)));
+      } else if(key!=='salem' && place.locality && ds.AREAS.length<14){
+        addLocality(ds, place.locality, place.lat, place.lng);
+      }
+      return ds;
+    }
+  };
+
+  /* Future: verified records. Expected: GET {baseUrl}/datasets?lat=&lng=&city=&state=&locality=  → dataset JSON (shape above).
+     The server must authenticate the user and filter personal data by role. A failure is reported, never
+     silently replaced by sample data. */
+  const RestProvider = {
+    name:'rest',
+    async getDataset(place){
+      const qs=new URLSearchParams({lat:place.lat??'', lng:place.lng??'', city:place.city, state:place.state||'', locality:place.locality||''});
+      const ds=await getJSON(ULPIN.config.data.baseUrl+'/datasets?'+qs, {credentials:'include'}, 15000);
+      Object.keys(ARRAYS).forEach(k=>{ if(!Array.isArray(ds[k])) throw new Error('Invalid dataset: '+k); });
+      Object.keys(OBJECTS).forEach(k=>ds[k]=ds[k]||{});
+      ds.key=ds.key||keyFor(place); ds.city=ds.city||place.city; ds.isSample=ds.isSample!==false;
+      cache.set(ds.key,ds);
+      return ds;
+    }
+  };
+  const providers={sample:SampleProvider, rest:RestProvider};
+
+  function activate(ds){
+    Object.keys(ARRAYS).forEach(k=>ARRAYS[k].splice(0, ARRAYS[k].length, ...ds[k]));
+    Object.keys(OBJECTS).forEach(k=>{ Object.keys(OBJECTS[k]).forEach(x=>delete OBJECTS[k][x]); Object.assign(OBJECTS[k], ds[k]); });
+    active=ds;
+    ULPIN_CITY=ds.city; ULPIN_CITY_ADDR=ds.city+(ds.state?', '+ds.state:'');
+  }
+  /* Run fn while another city's records are loaded (used for "my property" views), then restore. */
+  function using(ds, fn){
+    if(ds===active) return fn();
+    const prev=active; activate(ds);
+    try{ return fn(); } finally{ activate(prev); }
+  }
+  function findDataset(kind, id){
+    const has=ds=>ds[kind].some(x=>x.id===id);
+    return has(active) ? active : [...cache.values()].find(has) || null;
+  }
+  return {HOME, isHome, keyFor, activate, using, findDataset,
+    active:()=>active, cached:()=>[...cache.values()],
+    getDataset: place => providers[ULPIN.config.data.provider].getDataset(place),
+    useProvider(name, impl){ providers[name]=impl; ULPIN.config.data.provider=name; }};
+})();
+</script>
+<style id="add-css">
+#wl-btn{display:none;position:fixed;left:16px;bottom:16px;z-index:1030;border:0;border-radius:999px;padding:11px 18px;background:#1f2a44;color:#fff;font-weight:700;cursor:pointer}
+#app.show ~ #wl-btn{display:block}
+#lk #lk-list>*{border-radius:14px;padding:16px;margin-bottom:10px;background:#1f3a5f;color:#fff}
+#lk #lk-list>*:nth-child(3n+2){background:#1d5c4d}
+#lk #lk-list>*:nth-child(3n){background:#5b3a6e}
+#lk #lk-list>* *{color:inherit}
+#lk #lk-list button{background:rgba(255,255,255,.16)}
+#pw-ask{border:0;border-radius:14px;padding:20px;width:min(340px,92vw)}
+#pw-ask input[type=password]{width:100%;box-sizing:border-box;padding:9px;margin:4px 0}
+</style>
+<script id="loc-records-bridge">
+/* Records follow the location: sample data is generated for places outside Salem. */
+(function(){
+  const D=ULPIN.data; let last='';
+  function swap(ds){
+    if(ds===D.active())return;
+    D.activate(ds);
+    const s=document.getElementById('area-select');
+    if(s)s.replaceChildren(...AREAS.map(a=>new Option(a.name,a.id)));
+    const page=document.querySelector('.page.active');
+    if(page)showPage(page.dataset.page);
+    if(document.getElementById('arep-area-grid')?.children.length)renderAreaReportCards();
+  }
+  window.addEventListener('ulpin-location-updated',async e=>{
+    const {lat,lng}=e.detail, at=lat+','+lng;
+    if(at===last)return; last=at;
+    try{
+      const place=await ULPIN.geocoder.reverse(lat,lng,{fromDevice:true});
+      const ds=await D.getDataset(place);
+      if(at===last)swap(ds);
+    }catch(err){console.error(err);last='';}
+  });
+  const show=window.showPage; /* My Properties always reads the original records */
+  window.showPage=function(id){const a=arguments;return id==='myprops'?D.using(D.HOME,()=>show.apply(this,a)):show.apply(this,a);};
+  for(const name of ['enterApp','logout']){const f=window[name];window[name]=function(){last='';D.activate(D.HOME);return f.apply(this,arguments);};}
+})();
+</script>
+<script id="wallet-js">
+/* Wallet = the existing encrypted Document Locker, plus files uploaded elsewhere in the app. */
+(function(){
+  const dlg=document.getElementById('lk'), files=document.getElementById('lk-files'); if(!dlg||!files)return;
+  const btn=document.createElement('button'); btn.id='wl-btn'; btn.type='button'; document.body.append(btn);
+  dlg.querySelector('h3').textContent='My Wallet';
+  let queue=[];
+  const label=()=>btn.textContent='👛 My Wallet'+(queue.length?' ('+queue.length+' to save)':'');
+  function flush(){
+    if(!queue.length||files.style.display==='none'||!dlg.open)return;
+    const input=files.querySelector('input[multiple]'), dt=new DataTransfer();
+    queue.forEach(f=>dt.items.add(f)); queue=[]; label();
+    input.files=dt.files; input.dispatchEvent(new Event('change',{bubbles:true}));
+  }
+  document.addEventListener('change',e=>{
+    const t=e.target; if(t.type!=='file'||dlg.contains(t))return;
+    queue.push(...t.files); label();
+  },true);
+  new MutationObserver(flush).observe(files,{attributes:true,attributeFilter:['style']});
+  btn.onclick=()=>{document.getElementById('lk-lockbtn').click(); dlg.showModal();};
+  const out=window.logout; window.logout=function(){queue=[];label();return out.apply(this,arguments);};
+  label();
+})();
+</script>
+<script id="report-password-js">
+/* Optional: choose your own password for the downloaded report. */
+(function(){
+  let chosen='';
+  const d=document.createElement('dialog'); d.id='pw-ask';
+  d.innerHTML='<h4>Report password</h4><label><input type="checkbox"> Set my own password</label><div hidden><input type="password" placeholder="8 to 64 characters" autocomplete="new-password"><input type="password" placeholder="Type it again" autocomplete="new-password"></div><p role="alert"></p><button type="button" class="btn primary sm">Continue</button> <button type="button" class="btn ghost sm">Cancel</button>';
+  document.body.append(d);
+  const box=d.querySelector('[type=checkbox]'), wrap=d.querySelector('div'), [a,b]=wrap.children, msg=d.querySelector('p'), [ok,no]=d.querySelectorAll('button');
+  box.onchange=()=>wrap.hidden=!box.checked;
+  no.onclick=()=>d.close();
+  let run;
+  ok.onclick=()=>{
+    if(box.checked){
+      if(!/^[\x20-\x7e]{8,64}$/.test(a.value))return msg.textContent='Use 8 to 64 letters, numbers or symbols.';
+      if(a.value!==b.value)return msg.textContent='The passwords do not match.';
+      chosen=a.value;
+    }
+    d.close(); run();
+  };
+  for(const name of ['downloadAreaReportPDF','downloadAreaReportWord']){
+    const f=window[name];
+    window[name]=()=>{chosen='';a.value=b.value=msg.textContent='';box.checked=false;wrap.hidden=true;run=f;d.showModal();};
+  }
+  const real=window.fetch.bind(window);
+  window.fetch=(url,opt)=>{
+    if(chosen&&String(url).endsWith('api/report/download'))opt={...opt,body:JSON.stringify({...JSON.parse(opt.body),password:chosen})};
+    return real(url,opt);
+  };
+})();
+</script>
 </body>
 </html>
