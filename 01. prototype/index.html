@@ -7196,7 +7196,12 @@ html body .rotp-sms *{font-weight:400 !important}html body .rotp-sms .f,html bod
 <script id="arep-download-js">
 /* Email OTP -> server locks the file -> password arrives by email */
 (function(){
-  let busy=false;
+  let busy=false, signedInEmail='';
+  // the login screen clears OTP_EMAIL_CONFIRMED right after sign-in, so keep a copy
+  const enterApp_ = window.otpShowSuccessAndEnter;
+  window.otpShowSuccessAndEnter = function(){ signedInEmail = OTP_EMAIL_CONFIRMED; return enterApp_.apply(this, arguments); };
+  const logout_ = window.logout;
+  window.logout = function(){ signedInEmail=''; return logout_.apply(this, arguments); };
   async function api(path, body){
     const res = await fetch('/api/report/'+path, {method:'POST',
       headers:{'content-type':'application/json'}, body:JSON.stringify(body)});
@@ -7211,7 +7216,7 @@ html body .rotp-sms *{font-weight:400 !important}html body .rotp-sms .f,html bod
 
   async function secureDownload(format){
     const r = AREA_REPORT; if(!r || busy) return;
-    const email = OTP_EMAIL_CONFIRMED;
+    const email = signedInEmail;
     if(!email){ alert('Please sign in again to download reports.'); return; }
     busy = true;
     try{
