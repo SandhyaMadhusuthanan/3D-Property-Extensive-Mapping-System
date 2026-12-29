@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Building shape</title>
+<style>body{margin:0;overflow:hidden;font:14px system-ui,sans-serif;background:#eef2f4}p{position:fixed;left:12px;top:0;right:12px}</style>
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+"three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}
+</script>
+</head>
+<body>
+<p id="info"></p>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const data = JSON.parse(localStorage.getItem('shape') || 'null');
+const info = document.getElementById('info');
+if (!data) {
+  info.textContent = 'Click a building on the map first.';
+} else {
+  const polygons = data.g.type === 'Polygon' ? [data.g.coordinates] : data.g.coordinates;
+  const [lng0, lat0] = polygons[0][0][0];
+  const point = ([lng, lat]) => new THREE.Vector2(
+    (lng - lng0) * 111320 * Math.cos(lat0 * Math.PI / 180), (lat - lat0) * 110540);
+  const height = Math.max(3, data.h - data.mh);
+
+  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.setSize(innerWidth, innerHeight);
+  document.body.append(renderer.domElement);
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0xeef2f4);
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x445055, 2.5));
+  const model = new THREE.Group();
+  for (const [outer, ...holes] of polygons) {
+    const shape = new THREE.Shape(outer.map(point));
+    shape.holes = holes.map(h => new THREE.Path(h.map(point)));
+    const geometry = new THREE.ExtrudeGeometry(shape, { depth: height, bevelEnabled: false });
+    geometry.rotateX(-Math.PI / 2);
+    model.add(new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color: 0xc8d3dc })));
+    model.add(new THREE.LineSegments(new THREE.EdgesGeometry(geometry, 20),
+      new THREE.LineBasicMaterial({ color: 0x34495a })));
+  }
+  scene.add(model);
+
+  const bounds = new THREE.Box3().setFromObject(model);
+  const centre = bounds.getCenter(new THREE.Vector3());
+  const size = Math.max(...bounds.getSize(new THREE.Vector3()).toArray());
+  const camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 1, size * 20);
+  camera.position.set(centre.x + size, centre.y + size * 0.8, centre.z + size);
+  const controls = new OrbitControls(camera, renderer.domElement);
+  controls.target.copy(centre);
+  controls.update();
+  info.textContent = `Outline from map data. Height about ${Math.round(height)} m (may be a default). No interior data.`;
+  addEventListener('resize', () => {
+    camera.aspect = innerWidth / innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(innerWidth, innerHeight);
+  });
+  renderer.setAnimationLoop(() => renderer.render(scene, camera));
+}
+</script>
+</body>
+</html>
