@@ -8421,6 +8421,26 @@ window.open('shape.html', '_blank');
         });
         ulpinMap.on('mouseenter', 'ulpin-3d-buildings', () => ulpinMap.getCanvas().style.cursor = 'pointer');
         ulpinMap.on('mouseleave', 'ulpin-3d-buildings', () => ulpinMap.getCanvas().style.cursor = '');
+              if (!ulpinMap.getLayer('ulpin-names')) {
+            ulpinMap.addLayer({
+                id: 'ulpin-names',
+                type: 'symbol',
+                source: 'openfreemap',
+                'source-layer': 'poi',
+                minzoom: 15,
+                filter: ['has', 'name'],
+                layout: {
+                    'text-field': ['coalesce', ['get', 'name_en'], ['get', 'name']],
+                    'text-font': ['Noto Sans Regular'],
+                    'text-size': 12
+                },
+                paint: {
+                    'text-color': '#1a2b3c',
+                    'text-halo-color': '#ffffff',
+                    'text-halo-width': 1.5
+                }
+            });
+        }
         ulpinMap.resize();
       const map = ulpinMap, c = map.getCenter();
 const showLand = async () => {
