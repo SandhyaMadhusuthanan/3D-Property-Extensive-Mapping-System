@@ -12,6 +12,7 @@ app.set('trust proxy', 1);
 
 app.use(express.json({ limit: '10kb' }));
 app.use('/api/land', require('./09. routes/land'));
+app.use('/api/report', require('./09. routes/report'));
 
 // Keep serving your existing prototype folder.
 app.use(express.static(path.join(__dirname, '01. prototype')));
