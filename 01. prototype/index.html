@@ -923,7 +923,7 @@ html body .gm-card.read .gm-from,html body .gm-card.read .gm-sub{font-weight:400
 <div id="app">
   <div class="ulpin-backdrop" id="ulpin-backdrop" onclick="closeSidebar()"></div>
   <div class="sidebar" id="ulpin-sidebar">
-    <button type="button" class="logo" aria-label="ULPIN — go to dashboard" onclick="showPage('dashboard'); if (typeof closeSidebar === 'function') closeSidebar();" style="border:0;background:transparent;color:inherit;text-align:left;cursor:pointer;width:100%;font:inherit;"><span class="mark">U</span><span class="txt"><b>ULPIN</b><span>3D Property Mapping</span></span></button>
+    <div class="logo"><div class="mark">U</div><div class="txt"><b>ULPIN</b><span>3D Property Mapping</span></div></div>
     <div class="nav-item active" data-nav="dashboard" onclick="showPage('dashboard')"><span class="ic">🏠</span> Dashboard</div>
     <div class="nav-item" data-nav="overview" onclick="showPage('overview')"><span class="ic">🗺️</span> Overview Map</div>
     <div class="nav-section-label">PROPERTY CATEGORIES</div>
@@ -8310,6 +8310,41 @@ function initializeULPINMap() {
     ulpinMap.addControl(new maplibregl.NavigationControl(), 'top-right');
 
     ulpinMap.on('load', () => {
+        // Optional aerial imagery. The public World Imagery endpoint is subject
+        // to Esri's terms and availability; retain attribution on the map.
+        const map = ulpinMap;
+        try {
+            map.addSource('ulpin-aerial', {
+                type: 'raster',
+                tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],
+                tileSize: 256,
+                maxzoom: 19,
+                attribution: 'Imagery &copy; Esri, Maxar, Earthstar Geographics, and the GIS User Community'
+            });
+            const firstLabel = map.getStyle().layers.find(l => l.type === 'symbol');
+            map.addLayer({id:'ulpin-aerial-layer', type:'raster', source:'ulpin-aerial',
+                paint:{'raster-opacity':1, 'raster-fade-duration':200}}, firstLabel?.id);
+            const control = document.createElement('button');
+            control.type = 'button';
+            control.textContent = 'Map view';
+            control.title = 'Switch between satellite and street map';
+            control.setAttribute('aria-label', 'Switch to street map');
+            control.style.cssText = 'background:white;color:#172638;border:0;border-radius:4px;padding:7px 10px;cursor:pointer;font:600 12px sans-serif;box-shadow:0 1px 4px #0004';
+            let satellite = true;
+            control.addEventListener('click', () => {
+                satellite = !satellite;
+                map.setLayoutProperty('ulpin-aerial-layer','visibility',satellite?'visible':'none');
+                control.textContent = satellite ? 'Map view' : 'Satellite view';
+                control.setAttribute('aria-label', satellite ? 'Switch to street map' : 'Switch to satellite map');
+                if (map.getLayer('ulpin-3d-buildings')) {
+                    map.setPaintProperty('ulpin-3d-buildings','fill-extrusion-opacity',satellite?0.48:0.85);
+                }
+            });
+            const holder = document.createElement('div');
+            holder.className = 'maplibregl-ctrl';
+            holder.appendChild(control);
+            map.addControl({onAdd:()=>holder,onRemove:()=>holder.remove()},'top-left');
+        } catch (err) { console.warn('Aerial imagery unavailable; using street map',err); }
         if (!ulpinMap.getSource('openfreemap')) {
             ulpinMap.addSource('openfreemap', {
                 url: 'https://tiles.openfreemap.org/planet',
@@ -8326,14 +8361,14 @@ function initializeULPINMap() {
                 minzoom: 14,
                 filter: ['!=', ['get', 'hide_3d'], true],
                 paint: {
-                    'fill-extrusion-color': '#b9c8d8',
+                    'fill-extrusion-color': '#d6c7ae',
                     'fill-extrusion-height': [
                         'coalesce', ['get', 'render_height'], ['get', 'height'], 8
                     ],
                     'fill-extrusion-base': [
                         'coalesce', ['get', 'render_min_height'], 0
                     ],
-                    'fill-extrusion-opacity': 0.88
+                    'fill-extrusion-opacity': 0.48
                 }
             });
             buildingLayerAdded = true;
