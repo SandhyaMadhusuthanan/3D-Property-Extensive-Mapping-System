@@ -180,7 +180,7 @@ function buildOverpassQuery(lat, lng, radiusMeters) {
   way(around:${radiusMeters},${lat},${lng})["landuse"~"^(residential|commercial|retail|industrial|allotments|farmland|construction)$"];
   relation(around:${radiusMeters},${lat},${lng})["landuse"~"^(residential|commercial|retail|industrial|allotments|farmland|construction)$"];
 );
-out center tags;
+out geom center tags;
 `;
 }
 
@@ -285,6 +285,9 @@ function normalizeOsmElement(element, originLat, originLng) {
     distanceKm: Number(distanceKm(originLat, originLng, point.lat, point.lng).toFixed(2)),
     source: 'OpenStreetMap',
     sourceUrl: `https://www.openstreetmap.org/${element.type}/${element.id}`,
+    footprint: Array.isArray(element.geometry)
+      ? element.geometry.map(point => [Number(point.lon), Number(point.lat)]).filter(point => point.every(Number.isFinite))
+      : null,
     tags
   };
 }
