@@ -6099,10 +6099,10 @@ function addHist(s,info,cat,field,prev,next,by,extra){
 function addNotif(s,o){
   const p=s.props[o.ulpin]||{};
   const n={id:++s.seq,at:Date.now(),type:o.type,title:o.title,body:o.body||'',ulpin:o.ulpin||'',prop:o.prop||p.name||'',by:o.by||me(),
-    aud:{off:o.off!==false&&String(o.ulpin||'').indexOf('PERSONAL:')!==0,uids:Array.from(new Set(o.uids||[]))},readBy:{}};
+    aud:{off:o.off!==false&&String(o.ulpin||'').indexOf('PERSONAL:')!==0,uids:Array.from(new Set((o.uids||[]).concat((o.by||me()).uid||[])))},readBy:{}};
   s.notifs.unshift(n);if(s.notifs.length>600)s.notifs.length=600;try{queueEmails(s,n);}catch(e){console.warn('PDS mail',e);}return n;}
 const ownersOf=(s,ulpin)=>((s.props[ulpin]||{}).owners||[]);
-function visibleTo(n,u){if(!u)return false;if(n.by&&n.by.uid===u.uid)return false;
+function visibleTo(n,u){if(!u)return false;if(n.by&&n.by.uid==='system')return n.aud.uids.indexOf(u.uid)>-1;
   if(u.role==='official')return !!n.aud.off;   /* Government rule — unchanged */
   return citizenSees(n,u);}
 /* Individual + Joint citizens: a notification is shown ONLY if it is explicitly addressed to this login.
@@ -6219,7 +6219,7 @@ const closeDrop=()=>{dropOpen=false;const d=$('#pds-drop');if(d)d.classList.remo
 function nItemHTML(n,full){
   const un=USER&&!n.readBy[USER.uid];
   return `<div class="pds-n ${un?'unread':''}" data-pds-nid="${n.id}"><div class="ic">${NT[n.type]||'🔔'}</div><div style="min-width:0;flex:1"><div class="t">${h(n.title)}</div><div class="b">${h(n.body)}</div>
-  <div class="m">${n.prop?`<span class="tag">${h(n.prop)}</span>`:''}${n.ulpin?`<span class="tag">${h(n.ulpin)}</span>`:''}<span title="${fmt(n.at)}">${full?fmt(n.at)+' · ':''}${ago(n.at)}</span> · by ${h(n.by.name)}</div></div></div>`;}
+  <div class="m">${n.prop?`<span class="tag">${h(n.prop)}</span>`:''}${n.ulpin?`<span class="tag">${h(n.ulpin)}</span>`:''}<span title="${fmt(n.at)}">${full?fmt(n.at)+' · ':''}${ago(n.at)}</span> · by ${h(USER&&n.by.uid===USER.uid?'You':n.by.name)}${USER?' · for '+h(USER.name):''}</div></div></div>`;}
 function renderDrop(){const el=$('#pds-nlist');if(!el)return;
   const ae=document.activeElement;if(ae&&ae.tagName==='TEXTAREA'&&el.contains(ae))return; /* don't wipe a reply being typed */
   let all=myNotifs().map(n=>({k:'n',at:n.at,n})).concat(myMail().map(m=>({k:'m',at:m.at,m})));
@@ -8172,8 +8172,7 @@ async function search(){
   if(coordsFrom(q))return;
   const mine=++seq;busy=false;
   let online=[],failed=false;
-  try{const j=await getJSON(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&viewbox=77.7,11.9,78.5,11.4&q=${encodeURIComponent(q)}`);
-    online=j.map(r=>({name:r.display_name,lat:+r.lat,lng:+r.lon}));}catch(e){failed=true;}
+  try{online=await findPlaces(q);}catch(e){failed=true;}
   if(mine!==seq||q!==query.trim())return;
   const local=localMatches(q), typed=local.pop();
   results=online.concat(local,typed);
@@ -9163,5 +9162,107 @@ body .content input:not([type=checkbox]):not([type=radio]),body .content select,
 body :is(button,input,select,[tabindex]):focus-visible{outline:2px solid var(--indigo);outline-offset:2px}
 body .userchip,body #theme-btn{border:1px solid var(--line);border-radius:999px;box-shadow:none}
 </style>
+<script id="release-notes">
+/* ADD ONE LINE HERE FOR EVERY NEW FEATURE. Each user is notified once. */
+(function(){
+  const RELEASES=[
+    ['Wallet / DocLoc','Documents you upload in My Documents now appear in your wallet.'],
+    ['Light and dark themes','Switch themes with the button at the top right.'],
+    ['Report password','You can now set your own password when downloading an area report.'],
+    ['Location-based records','Sample records are shown for places outside Salem.'],
+    ['New design','The app has a cleaner, more readable look.'],
+    ['Activity notifications','Your own actions on your data now appear in notifications.']
+  ];
+  const enter=window.enterApp;
+  window.enterApp=function(){
+    const r=enter.apply(this,arguments);
+    const user=window.PDS&&PDS.user(); if(!user)return r;
+    RELEASES.forEach(([name,text])=>{
+      const title='New feature: '+name;
+      if(!PDS.state().notifs.some(n=>n.title===title&&n.aud.uids.includes(user.uid)))
+        PDS.notify({type:'info',title,body:text,uids:[user.uid],off:false,by:{uid:'system',name:'ULPIN Team'}});
+    });
+    return r;
+  };
+})();
+</script>
+<script id="features-js">
+/* Locality search: tries the full address, then shorter forms. */
+async function findPlaces(q){
+  const full=q.replace(/\b\d{6}\b/g,'').replace(/[\s,]+$/,'');
+  const parts=full.split(',').map(x=>x.trim()).filter(Boolean);
+  const tries=[...new Set([q,full,parts.slice(0,2).join(', '),parts[0]])].filter(Boolean);
+  let reached=false;
+  for(const t of tries){
+    try{
+      const r=await fetch('https://photon.komoot.io/api/?limit=6&lat=11.02&lon=76.96&q='+encodeURIComponent(t));
+      if(!r.ok)continue; reached=true;
+      const hits=(await r.json()).features.filter(f=>f.properties.countrycode==='IN').map(f=>{const p=f.properties;
+        return {name:[...new Set([p.name,p.street,p.district,p.city,p.county,p.state,p.postcode].filter(Boolean))].join(', '),lat:f.geometry.coordinates[1],lng:f.geometry.coordinates[0]};});
+      if(hits.length)return hits;
+    }catch(e){}
+  }
+  if(!reached)throw new Error('search unreachable');
+  return [];
+}
+(function(){
+  /* What's new: add one line here for each release. Every user is notified once. */
+  const RELEASES=[
+    {id:'2027-01',title:'New: Property Finder, email alerts and dark theme',body:'Search any locality in Property Finder, receive your notifications by email, and switch themes from the top bar.'}
+  ];
+  const store={get:k=>{try{return JSON.parse(localStorage.getItem(k));}catch(e){return null;}},set:(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}}};
+  const real=window.fetch.bind(window);
+  window.fetch=async(url,opt)=>{
+    const r=await real(url,opt);
+    if(String(url).includes('api/otp/verify')&&r.ok)r.clone().json().then(j=>j.token&&sessionStorage.setItem('ulpin-mail',j.token)).catch(()=>{});
+    return r;
+  };
+  let busy=false;
+  async function tick(){
+    const u=window.PDS&&PDS.user(), token=sessionStorage.getItem('ulpin-mail');
+    if(!u||busy)return; busy=true;
+    try{
+      const key='ulpin-sent-'+u.uid; let last=store.get(key);
+      if(last===null){last=Math.max(0,...PDS.state().notifs.map(n=>n.id));store.set(key,last);}
+      for(const r of RELEASES){const k='ulpin-rel-'+r.id+'-'+u.uid;
+        if(!store.get(k)){store.set(k,1);PDS.notify({type:'info',title:r.title,body:r.body,uids:[u.uid],off:false,by:{uid:'system',name:'ULPIN Team'}});}}
+      if(!token)return;
+      const mine=PDS.state().notifs.filter(n=>n.id>last&&(n.aud.uids.includes(u.uid)||(u.role==='official'&&n.aud.off))).reverse();
+      for(const n of mine){
+        const text=[n.title,n.body,n.prop&&'Property: '+n.prop,n.ulpin&&'ULPIN: '+n.ulpin,'By: '+(n.by.name||n.by.label||n.by.uid),'Date: '+new Date(n.at).toLocaleString('en-IN'),'Reference: NTF-'+n.id].filter(Boolean).join('\n');
+        const res=await real('/api/notify',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({token,subject:n.title,text})});
+        if(!res.ok)break; store.set(key,n.id);
+      }
+    }catch(e){console.warn('Notification mail',e);}finally{busy=false;}
+  }
+  setInterval(tick,10000);
+
+  /* Property Finder page */
+  document.querySelector('#ulpin-sidebar [data-nav="myprops"]').parentNode.querySelector('[data-nav="wallet"]').insertAdjacentHTML('afterend','<div class="nav-item" data-nav="finder" onclick="showPage(\'finder\')"><span class="ic">🔍</span> Property Finder</div>');
+  const page=document.createElement('div'); page.className='page'; page.dataset.page='finder';
+  page.innerHTML='<div class="card" style="padding:24px;max-width:920px"><h2>Property Finder</h2><form><input placeholder="Locality, e.g. Bommanampalayam Pirivu" style="padding:11px;width:min(420px,100%)"> <button class="btn primary">Search</button></form><div role="status" style="margin-top:16px"></div></div>';
+  document.querySelector('.content').append(page);
+  const out=page.querySelector('[role=status]'), input=page.querySelector('input');
+  const line=(text,href)=>{const d=document.createElement('p'), x=document.createElement(href?'a':'span'); x.textContent=text; if(href){x.href=href;x.target='_blank';x.rel='noopener';} d.append(x); out.append(d);};
+  page.querySelector('form').onsubmit=async e=>{
+    e.preventDefault(); const q=input.value.trim(); if(!q)return;
+    out.textContent='Searching…';
+    let place;
+    try{place=(await findPlaces(q))[0];}catch(err){out.textContent='Location search is unreachable. Try again.';return;}
+    if(!place){out.textContent='That place was not found on OpenStreetMap. Try a nearby landmark or a shorter name.';return;}
+    out.textContent=''; line('Showing results near '+place.name);
+    for(const kind of ['Vacant land for sale','Vacant house for rent','Apartment for rent','Apartment for sale','Commercial building for rent'])
+      line('Search the web: '+kind+' ↗','https://www.google.com/search?q='+encodeURIComponent(kind+' near '+place.name));
+    const around='(around:2000,'+place.lat+','+place.lng+')';
+    try{
+      const r=await real('https://overpass-api.de/api/interpreter',{method:'POST',body:new URLSearchParams({data:'[out:json][timeout:25];(nwr'+around+'[landuse~"^(brownfield|greenfield)$"];nwr'+around+'["disused:building"];nwr'+around+'[building][vacant=yes];);out center 20;'})});
+      if(!r.ok)throw 0;
+      const found=(await r.json()).elements;
+      line(found.length?'Mapped vacant or disused sites within 2 km (availability and ownership not verified):':'No vacant sites are tagged on the map within 2 km.');
+      for(const f of found){const c=f.center||f;line((f.tags.name||f.tags.landuse||'Disused building')+' · view on map ↗','https://www.openstreetmap.org/?mlat='+c.lat+'&mlon='+c.lon+'#map=18/'+c.lat+'/'+c.lon);}
+    }catch(err){line('Map data for vacant sites is unavailable right now.');}
+  };
+})();
+</script>
 </body>
 </html>
