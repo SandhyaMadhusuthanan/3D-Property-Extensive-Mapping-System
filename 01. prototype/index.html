@@ -8407,7 +8407,7 @@ window.open('shape.html', '_blank');
             });
         }
         ulpinMap.resize();
-      const map = ulpinMap, c = map.getCenter();
+      const c = ulpinMap.getCenter();
 const showLand = async () => {
   try {
     const r = await fetch(`/api/land?lat=${c.lat}&lng=${c.lng}`);
