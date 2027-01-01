@@ -364,6 +364,36 @@ app.get('/api/nearby', nearbyLimiter, async (req, res) => {
 });
 
 // Send a real email OTP.
+/* Notification emails: only ever sent to the address that passed OTP sign-in. */
+const signature = v => crypto.createHmac('sha256', 'notify:' + process.env.BREVO_API_KEY).update(v).digest('hex');
+function signToken(email) {
+  const v = Buffer.from(JSON.stringify([email, Date.now() + 7 * 864e5])).toString('base64url');
+  return v + '.' + signature(v);
+}
+app.post('/api/notify', rateLimit({ windowMs: 60 * 60 * 1000, max: 60 }), async (req, res) => {
+  const [v = '', sig = ''] = String(req.body?.token || '').split('.');
+  const good = signature(v);
+  if (sig.length !== good.length || !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(good))) return res.sendStatus(401);
+  const [email, expires] = JSON.parse(Buffer.from(v, 'base64url').toString());
+  if (Date.now() > expires) return res.sendStatus(401);
+  try {
+    const sent = await fetch('https://api.brevo.com/v3/smtp/email', {
+      method: 'POST',
+      headers: { 'api-key': process.env.BREVO_API_KEY, 'content-type': 'application/json' },
+      body: JSON.stringify({
+        sender: { name: process.env.BREVO_SENDER_NAME, email: process.env.BREVO_SENDER_EMAIL },
+        to: [{ email }],
+        subject: '[ULPIN] ' + String(req.body.subject || 'Notification').slice(0, 150),
+        textContent: String(req.body.text || '').slice(0, 2000)
+      })
+    });
+    res.sendStatus(sent.ok ? 204 : 502);
+  } catch (error) {
+    console.error('Notification email failed:', error.message);
+    res.sendStatus(502);
+  }
+});
+
 app.post('/api/otp/send', sendLimiter, async (req, res) => {
   const email = normalizeEmail(req.body?.email);
 
@@ -477,7 +507,7 @@ app.post('/api/otp/verify', verifyLimiter, (req, res) => {
 
   return res.json({
     success: true,
-    message: 'Email verified successfully.'
+    message: 'Email verified successfully.', token: signToken(email)
   });
 });
 
