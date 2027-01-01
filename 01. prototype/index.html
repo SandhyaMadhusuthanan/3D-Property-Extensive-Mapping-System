@@ -923,7 +923,7 @@ html body .gm-card.read .gm-from,html body .gm-card.read .gm-sub{font-weight:400
 <div id="app">
   <div class="ulpin-backdrop" id="ulpin-backdrop" onclick="closeSidebar()"></div>
   <div class="sidebar" id="ulpin-sidebar">
-    <div class="logo"><div class="mark">U</div><div class="txt"><b>ULPIN</b><span>3D Property Mapping</span></div></div>
+    <button type="button" class="logo" aria-label="ULPIN — go to dashboard" onclick="showPage('dashboard'); if (typeof closeSidebar === 'function') closeSidebar();" style="border:0;background:transparent;color:inherit;text-align:left;cursor:pointer;width:100%;font:inherit;"><span class="mark">U</span><span class="txt"><b>ULPIN</b><span>3D Property Mapping</span></span></button>
     <div class="nav-item active" data-nav="dashboard" onclick="showPage('dashboard')"><span class="ic">🏠</span> Dashboard</div>
     <div class="nav-item" data-nav="overview" onclick="showPage('overview')"><span class="ic">🗺️</span> Overview Map</div>
     <div class="nav-section-label">PROPERTY CATEGORIES</div>
