@@ -9244,24 +9244,12 @@ async function findPlaces(q){
   document.querySelector('.content').append(page);
   const out=page.querySelector('[role=status]'), input=page.querySelector('input');
   const line=(text,href)=>{const d=document.createElement('p'), x=document.createElement(href?'a':'span'); x.textContent=text; if(href){x.href=href;x.target='_blank';x.rel='noopener';} d.append(x); out.append(d);};
-  page.querySelector('form').onsubmit=async e=>{
-    e.preventDefault(); const q=input.value.trim(); if(!q)return;
-    out.textContent='Searching…';
-    let place;
-    try{place=(await findPlaces(q))[0];}catch(err){out.textContent='Location search is unreachable. Try again.';return;}
-    if(!place){out.textContent='That place was not found on OpenStreetMap. Try a nearby landmark or a shorter name.';return;}
-    out.textContent=''; line('Showing results near '+place.name);
-    for(const kind of ['Vacant land for sale','Vacant house for rent','Apartment for rent','Apartment for sale','Commercial building for rent'])
-      line('Search the web: '+kind+' ↗','https://www.google.com/search?q='+encodeURIComponent(kind+' near '+place.name));
-    const around='(around:2000,'+place.lat+','+place.lng+')';
-    try{
-      const r=await real('https://overpass-api.de/api/interpreter',{method:'POST',body:new URLSearchParams({data:'[out:json][timeout:25];(nwr'+around+'[landuse~"^(brownfield|greenfield)$"];nwr'+around+'["disused:building"];nwr'+around+'[building][vacant=yes];);out center 20;'})});
-      if(!r.ok)throw 0;
-      const found=(await r.json()).elements;
-      line(found.length?'Mapped vacant or disused sites within 2 km (availability and ownership not verified):':'No vacant sites are tagged on the map within 2 km.');
-      for(const f of found){const c=f.center||f;line((f.tags.name||f.tags.landuse||'Disused building')+' · view on map ↗','https://www.openstreetmap.org/?mlat='+c.lat+'&mlon='+c.lon+'#map=18/'+c.lat+'/'+c.lon);}
-    }catch(err){line('Map data for vacant sites is unavailable right now.');}
+  page.querySelector('form').onsubmit=e=>{
+    e.preventDefault();
+    const q=input.value.trim();
+    if(q) location.href='/property-finder.html?place='+encodeURIComponent(q);
   };
+
 })();
 </script>
 </body>

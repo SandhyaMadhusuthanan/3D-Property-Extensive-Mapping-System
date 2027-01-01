@@ -29,3 +29,7 @@ $('status').textContent=p.name+' — '+dbMessage+' '+(b.status==='fulfilled'?`${
 }catch(e){if(id===seq)$('status').textContent=e.message;}finally{if(id===seq)button.disabled=false;}});
 for(const id of ['type','deal','mapped'])$(id).addEventListener('change',render);
 $('radius').addEventListener('change',()=>{$('status').textContent='Press Search to apply the new radius.';});
+
+// Open the same location search from the dashboard's Property Finder.
+const initialPlace=new URLSearchParams(location.search).get('place');
+if(initialPlace){$('place').value=initialPlace;$('search').requestSubmit();}
