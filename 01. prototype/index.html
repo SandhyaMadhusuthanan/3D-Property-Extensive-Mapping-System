@@ -5663,7 +5663,108 @@ function arepPrintFallback(r){
     &nbsp;·&nbsp; <b>Empty lands:</b> ${r.counts.emptyLands} &nbsp;·&nbsp;
     <b>Total land area:</b> ${arepNum(Math.round(r.landSqft))} sq.ft (${arepAcres(r.landSqft).toFixed(2)} acres)</div>
     <table><thead><tr><th>ULPIN ID</th><th>Property Name</th><th>Type</th><th>Owner</th><th>Survey No.</th><th>Status</th></tr></thead>
-    <tbody>${rows}</tbody></table></body></html>`);
+    <tbody>${rows}</tbody></table><script id="ulpin-session-persistence">
+/* ULPIN prototype session restoration.
+   Persists the verified login on this browser so refresh does not sign users out.
+   Production deployments should replace this client-side prototype with a server
+   session in an HttpOnly, Secure, SameSite cookie and server-verified role access. */
+(function () {
+  'use strict';
+  const KEY = 'ulpin-auth-session-v1';
+  const MAX_AGE = 7 * 24 * 60 * 60 * 1000;
+  const originalEnter = window.enterApp;
+  const originalLogout = window.logout;
+
+  function clearSession() {
+    try { localStorage.removeItem(KEY); } catch (_) {}
+  }
+
+  window.enterApp = function (role, jointLandId, avatarText, chipLabel, welcomeText) {
+    const account = (typeof LOGIN_ACCOUNT !== 'undefined' && LOGIN_ACCOUNT) || null;
+    const email = (typeof OTP_EMAIL_CONFIRMED !== 'undefined' && OTP_EMAIL_CONFIRMED) || '';
+    const meta = account || {
+      uid: role === 'official' ? 'OFFICIAL' : role.toUpperCase(),
+      role, jointLandId: jointLandId || null, avatar: avatarText,
+      label: chipLabel, welcome: welcomeText
+    };
+    try {
+      localStorage.setItem(KEY, JSON.stringify({
+        uid: meta.uid, role, jointLandId: jointLandId || null,
+        avatar: avatarText, label: chipLabel, welcome: welcomeText,
+        email: String(email).toLowerCase(), savedAt: Date.now()
+      }));
+    } catch (error) {
+      console.warn('Could not persist ULPIN login session:', error);
+    }
+    return originalEnter.apply(this, arguments);
+  };
+
+  window.logout = function () {
+    clearSession();
+    return originalLogout.apply(this, arguments);
+  };
+
+  async function restoreSession() {
+    let saved;
+    try { saved = JSON.parse(localStorage.getItem(KEY) || 'null'); }
+    catch (_) { clearSession(); return; }
+    if (!saved || !saved.uid || !['official', 'owner', 'joint'].includes(saved.role)) return;
+    if (!saved.savedAt || Date.now() - saved.savedAt > MAX_AGE) {
+      clearSession(); return;
+    }
+
+    // Custom accounts are stored in this browser by the current prototype.
+    // Confirm that the local account still exists and matches the saved role/email.
+    const demo = (typeof LOGIN_ACCOUNTS !== 'undefined' ? LOGIN_ACCOUNTS : [])
+      .find(item => item.uid === saved.uid && item.role === saved.role);
+    let registered = null;
+    try {
+      const all = JSON.parse(localStorage.getItem('ulpin-users') || '{}');
+      registered = all[String(saved.uid).toLowerCase()] || null;
+    } catch (_) {}
+    if (!demo && (!registered || registered.role !== saved.role ||
+        (saved.email && String(registered.email || '').toLowerCase() !== saved.email))) {
+      clearSession(); return;
+    }
+
+    const fullName = registered?.fullName || registered?.name || saved.label || saved.uid;
+    const account = demo || {
+      uid: saved.uid, role: saved.role, jointLandId: saved.jointLandId || null,
+      avatar: saved.avatar || String(fullName).slice(0, 2).toUpperCase(),
+      label: saved.label || fullName,
+      welcome: saved.welcome || 'Welcome, ' + fullName,
+      sub: 'Restoring your ULPIN session…'
+    };
+    if (typeof LOGIN_ACCOUNT !== 'undefined') LOGIN_ACCOUNT = account;
+
+    // Government approval must still be valid when restoring a session.
+    if (saved.role === 'official' && registered) {
+      try {
+        const response = await fetch('/api/official/status', {
+          method: 'POST', headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+          body: JSON.stringify({ employeeId: registered.profile?.employeeId, email: registered.email })
+        });
+        const status = await response.json().catch(() => ({}));
+        if (!response.ok || status.status !== 'approved') { clearSession(); return; }
+      } catch (_) { clearSession(); return; }
+    }
+
+    if (typeof originalEnter === 'function') {
+      originalEnter.call(window, saved.role, saved.jointLandId || null,
+        saved.avatar || account.avatar || 'UL', saved.label || account.label || fullName,
+        saved.welcome || account.welcome || ('Welcome, ' + fullName));
+    }
+  }
+
+  // Run after the other inline scripts have registered the app's wrappers.
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', () => setTimeout(restoreSession, 0), { once: true });
+  } else {
+    setTimeout(restoreSession, 0);
+  }
+})();
+</script>
+</body></html>`);
   w.document.close();
   setTimeout(() => w.print(), 400);
 }
@@ -9285,6 +9386,107 @@ async function findPlaces(q){
     if(q) location.href='/property-finder.html?place='+encodeURIComponent(q);
   };
 
+})();
+</script>
+<script id="ulpin-session-persistence">
+/* Persistent session for the OTP-verified ULPIN administrator only.
+   Other users must sign in again after refreshing. This is a prototype
+   convenience; production authorization must be enforced server-side. */
+(function () {
+  'use strict';
+  const KEY = 'ulpin-auth-session-v1';
+  const ADMIN_EMAIL = 'sandhya.madhu1703@gmail.com';
+  const originalEnter = window.enterApp;
+  const originalLogout = window.logout;
+  const norm = value => String(value || '').trim().toLowerCase();
+  function clearSession() { try { localStorage.removeItem(KEY); } catch (_) {} }
+
+  window.enterApp = function (role, jointLandId, avatarText, chipLabel, welcomeText) {
+    const account = (typeof LOGIN_ACCOUNT !== 'undefined' && LOGIN_ACCOUNT) || null;
+    const verifiedEmail = norm((typeof OTP_EMAIL_CONFIRMED !== 'undefined' && OTP_EMAIL_CONFIRMED) || '');
+    if (verifiedEmail === ADMIN_EMAIL && account && account.uid && account.role === role) {
+      try {
+        localStorage.setItem(KEY, JSON.stringify({
+          uid: account.uid, role, jointLandId: jointLandId || null,
+          avatar: avatarText || account.avatar || 'SM',
+          label: chipLabel || account.label || 'ULPIN Administrator',
+          welcome: welcomeText || account.welcome || 'Welcome back',
+          email: ADMIN_EMAIL, savedAt: Date.now()
+        }));
+      } catch (error) {
+        console.warn('Could not persist administrator session:', error);
+        clearSession();
+      }
+    } else {
+      clearSession();
+    }
+    return originalEnter.apply(this, arguments);
+  };
+
+  window.logout = function () {
+    clearSession();
+    return originalLogout.apply(this, arguments);
+  };
+
+  async function restoreAdminSession() {
+    let saved = null;
+    try { saved = JSON.parse(localStorage.getItem(KEY) || 'null'); }
+    catch (_) { clearSession(); return; }
+    if (!saved || norm(saved.email) !== ADMIN_EMAIL || !saved.uid ||
+        !['official', 'owner', 'joint'].includes(saved.role)) {
+      clearSession(); return;
+    }
+
+    let registered = null;
+    try {
+      const all = JSON.parse(localStorage.getItem('ulpin-users') || '{}');
+      registered = all[String(saved.uid).toLowerCase()] || null;
+    } catch (_) {}
+    const demo = (typeof LOGIN_ACCOUNTS !== 'undefined' ? LOGIN_ACCOUNTS : [])
+      .find(item => item.uid === saved.uid && item.role === saved.role);
+
+    if (registered) {
+      if (registered.role !== saved.role || norm(registered.email) !== ADMIN_EMAIL) {
+        clearSession(); return;
+      }
+    } else if (!demo) {
+      clearSession(); return;
+    }
+
+    const fullName = registered?.fullName || registered?.name || saved.label || saved.uid;
+    const account = registered ? {
+      uid: saved.uid, role: saved.role, jointLandId: saved.jointLandId || null,
+      avatar: saved.avatar || String(fullName).slice(0, 2).toUpperCase(),
+      label: saved.label || fullName,
+      welcome: saved.welcome || 'Welcome, ' + fullName,
+      sub: 'Restoring administrator session…'
+    } : demo;
+    if (typeof LOGIN_ACCOUNT !== 'undefined') LOGIN_ACCOUNT = account;
+
+    if (saved.role === 'official' && registered) {
+      try {
+        const response = await fetch('/api/official/status', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+          body: JSON.stringify({ employeeId: registered.profile?.employeeId, email: registered.email })
+        });
+        const status = await response.json().catch(() => ({}));
+        if (!response.ok || status.status !== 'approved') { clearSession(); return; }
+      } catch (_) { clearSession(); return; }
+    }
+
+    if (typeof originalEnter === 'function') {
+      originalEnter.call(window, saved.role, saved.jointLandId || null,
+        saved.avatar || account.avatar || 'SM', saved.label || account.label || fullName,
+        saved.welcome || account.welcome || ('Welcome, ' + fullName));
+    }
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', () => setTimeout(restoreAdminSession, 0), { once: true });
+  } else {
+    setTimeout(restoreAdminSession, 0);
+  }
 })();
 </script>
 </body>
