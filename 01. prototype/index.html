@@ -1694,208 +1694,190 @@ html body .gm-card.read .gm-from,html body .gm-card.read .gm-sub{font-weight:400
 #building3d.css3d-host .fast3d-badge{position:absolute;left:14px;top:14px;padding:7px 11px;border-radius:999px;background:rgba(255,255,255,.9);border:1px solid rgba(50,65,85,.12);color:#52617a;font:700 11px/1 system-ui;pointer-events:none}
 @media(max-width:650px){#building3d.css3d-host{height:430px;min-height:430px}}
 </style>
-<script>
-/* ======================================================================
-   COHERENT CLOSED HOUSE — LIGHTWEIGHT CANVAS 3D
-   This intentionally uses a small number of solid faces. No interiors,
-   no holes, no floating architectural fragments. Every window is an
-   exterior panel sitting on a solid wall.
-====================================================================== */
-window.createSerenityThreeD=function(container){
-  if(!container)return null;
-  container.innerHTML='';
+<script type="module">
+/* ULPIN architectural viewer — real Three.js WebGL scene. */
+import * as THREE from 'three';
+import { OrbitControls } from 'https://unpkg.com/three@0.170.0/examples/jsm/controls/OrbitControls.js';
+
+window.createSerenityThreeD = function(container, options = {}) {
+  if (!container) return null;
+  container.innerHTML = '';
   container.classList.add('css3d-host');
-  const canvas=document.createElement('canvas');
-  const ctx=canvas.getContext('2d',{alpha:false});
-  container.appendChild(canvas);
-  const badge=document.createElement('div');
-  badge.className='fast3d-badge';
-  badge.textContent='360° • EXTERIOR ONLY';
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color('#dce7ef');
+  scene.fog = new THREE.Fog('#dce7ef', 24, 58);
+  const camera = new THREE.PerspectiveCamera(36, 1, 0.1, 120);
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.7));
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.12;
+  renderer.domElement.setAttribute('aria-label', 'Interactive Three dimensional architectural building model');
+  container.appendChild(renderer.domElement);
+
+  const hemi = new THREE.HemisphereLight(0xeaf4ff, 0x87917d, 2.0);
+  scene.add(hemi);
+  const sun = new THREE.DirectionalLight(0xfff1dc, 3.0);
+  sun.position.set(-9, 16, 11);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(1536, 1536);
+  sun.shadow.camera.left = -18; sun.shadow.camera.right = 18;
+  sun.shadow.camera.top = 18; sun.shadow.camera.bottom = -18;
+  sun.shadow.bias = -0.00025;
+  scene.add(sun);
+  const fill = new THREE.DirectionalLight(0xc5dcff, 1.0);
+  fill.position.set(10, 8, -10); scene.add(fill);
+
+  const floors = Math.max(1, Math.min(12, Number(options.floors) || 3));
+  const widthFt = Math.max(24, Number(options.widthFt) || 60);
+  const depthFt = Math.max(24, Number(options.depthFt) || 48);
+  const aspect = widthFt / depthFt;
+  const width = Math.min(9.2, Math.max(5.8, 7.4 * Math.sqrt(aspect)));
+  const depth = Math.min(8.2, Math.max(5.0, width / aspect));
+  const floorH = 1.02;
+  const totalH = floors * floorH;
+  const wallMat = new THREE.MeshStandardMaterial({ color: options.kind === 'shop' ? '#e8dfc9' : '#e9e7df', roughness: .82 });
+  const sideMat = new THREE.MeshStandardMaterial({ color: '#c9d0d1', roughness: .86 });
+  const slabMat = new THREE.MeshStandardMaterial({ color: '#aeb7b9', roughness: .9 });
+  const trimMat = new THREE.MeshStandardMaterial({ color: '#f8f7f1', roughness: .55 });
+  const glassMat = new THREE.MeshPhysicalMaterial({ color: '#294e68', roughness: .18, metalness: .22, transparent: true, opacity: .88, clearcoat: .8 });
+  const darkGlass = new THREE.MeshStandardMaterial({ color: '#203e53', roughness: .22, metalness: .18 });
+  const railMat = new THREE.MeshStandardMaterial({ color: '#667780', metalness: .68, roughness: .3 });
+  const woodMat = new THREE.MeshStandardMaterial({ color: '#79543b', roughness: .65 });
+  const greenMat = new THREE.MeshStandardMaterial({ color: '#527b52', roughness: 1 });
+  const building = new THREE.Group();
+  scene.add(building);
+
+  function addBox(parent, w, h, d, material, x, y, z, cast = true) {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
+    mesh.position.set(x, y, z); mesh.castShadow = cast; mesh.receiveShadow = true;
+    parent.add(mesh); return mesh;
+  }
+  // Main solid building envelope and floor slabs.
+  addBox(building, width, totalH, depth, wallMat, 0, totalH / 2 + .18, 0);
+  for (let f = 0; f <= floors; f++) {
+    const y = .18 + f * floorH;
+    addBox(building, width + .18, .12, depth + .18, f === floors ? trimMat : slabMat, 0, y, 0);
+    if (f > 0 && f < floors) {
+      addBox(building, width + .04, .045, depth + .04, trimMat, 0, y + .075, 0, false);
+    }
+  }
+  // Roof parapet and a small rooftop service enclosure.
+  const roofY = .18 + totalH;
+  addBox(building, width + .12, .30, .13, trimMat, 0, roofY + .15, depth / 2 - .04);
+  addBox(building, width + .12, .30, .13, trimMat, 0, roofY + .15, -depth / 2 + .04);
+  addBox(building, .13, .30, depth, trimMat, width / 2 - .04, roofY + .15, 0);
+  addBox(building, .13, .30, depth, trimMat, -width / 2 + .04, roofY + .15, 0);
+  addBox(building, width * .25, .65, depth * .24, sideMat, -width * .23, roofY + .47, -depth * .18);
+
+  // Repeated window bays on the front and both visible side elevations.
+  const frontCount = Math.max(3, Math.min(6, Math.round(width / 1.35)));
+  const frontGap = width / (frontCount + 1);
+  for (let f = 0; f < floors; f++) {
+    const y = .18 + f * floorH + .58;
+    for (let i = 1; i <= frontCount; i++) {
+      const x = -width / 2 + i * frontGap;
+      addBox(building, .72, .52, .055, darkGlass, x, y, depth / 2 + .035, false);
+      addBox(building, .78, .055, .08, trimMat, x, y - .29, depth / 2 + .07, false);
+      addBox(building, .055, .58, .08, trimMat, x - .39, y, depth / 2 + .07, false);
+      addBox(building, .055, .58, .08, trimMat, x + .39, y, depth / 2 + .07, false);
+      addBox(building, .025, .50, .025, railMat, x, y, depth / 2 + .095, false);
+    }
+    const sideCount = Math.max(2, Math.min(4, Math.round(depth / 1.65)));
+    for (let i = 1; i <= sideCount; i++) {
+      const z = -depth / 2 + i * depth / (sideCount + 1);
+      addBox(building, .055, .52, .70, darkGlass, width / 2 + .035, y, z, false);
+      addBox(building, .08, .055, .76, trimMat, width / 2 + .07, y - .29, z, false);
+    }
+    // Shallow balconies on alternate front bays for multi-storey residential blocks.
+    if (floors > 1 && f < floors - 1) {
+      for (let i = 1; i <= frontCount; i += 2) {
+        const x = -width / 2 + i * frontGap;
+        addBox(building, 1.02, .10, .62, slabMat, x, .18 + f * floorH + .24, depth / 2 + .30);
+        addBox(building, 1.02, .055, .055, railMat, x, .18 + f * floorH + .67, depth / 2 + .60, false);
+        for (let k = -1; k <= 1; k++) addBox(building, .035, .40, .035, railMat, x + k * .46, .18 + f * floorH + .47, depth / 2 + .60, false);
+      }
+    }
+  }
+  // Ground-floor entrance, canopy, steps and sign panel.
+  addBox(building, 1.05, .82, .07, woodMat, 0, .60, depth / 2 + .045, false);
+  addBox(building, 1.28, .12, .78, trimMat, 0, 1.13, depth / 2 + .35);
+  addBox(building, 1.48, .10, .42, slabMat, 0, .24, depth / 2 + .40);
+  addBox(building, 1.18, .045, .08, darkGlass, 0, 1.27, depth / 2 + .76, false);
+
+  // Plot base, driveway, walkway and boundary markers.
+  const plotW = width + 4.0, plotD = depth + 5.0;
+  const groundMat = new THREE.MeshStandardMaterial({ color: '#b7c7b1', roughness: 1 });
+  addBox(scene, plotW, .18, plotD, groundMat, 0, -.08, 0, false);
+  const pavingMat = new THREE.MeshStandardMaterial({ color: '#b7b9b5', roughness: 1 });
+  addBox(scene, width * .34, .035, depth * .55, pavingMat, 0, .025, depth / 2 + depth * .30, false);
+  const boundaryMat = new THREE.MeshStandardMaterial({ color: '#d8ded5', roughness: 1 });
+  addBox(scene, plotW, .12, .10, boundaryMat, 0, .04, plotD / 2, false);
+  addBox(scene, plotW, .12, .10, boundaryMat, 0, .04, -plotD / 2, false);
+  addBox(scene, .10, .12, plotD, boundaryMat, plotW / 2, .04, 0, false);
+  addBox(scene, .10, .12, plotD, boundaryMat, -plotW / 2, .04, 0, false);
+
+  // Low-poly landscape trees: trunk + layered foliage.
+  function tree(x, z, scale = 1) {
+    const g = new THREE.Group(); g.position.set(x, 0, z); g.scale.setScalar(scale); scene.add(g);
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(.10, .14, 1.05, 7), woodMat);
+    trunk.position.y = .55; trunk.castShadow = true; g.add(trunk);
+    for (let i = 0; i < 3; i++) {
+      const crown = new THREE.Mesh(new THREE.IcosahedronGeometry(.52 - i * .07, 1), greenMat);
+      crown.position.set(0, 1.25 + i * .34, 0); crown.castShadow = true; g.add(crown);
+    }
+  }
+  tree(-plotW * .40, plotD * .30, .9); tree(plotW * .40, plotD * .30, .82);
+  tree(-plotW * .40, -plotD * .30, .75); tree(plotW * .40, -plotD * .30, .88);
+
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(100, 100), new THREE.MeshStandardMaterial({ color: '#d8e1e6', roughness: 1 }));
+  ground.rotation.x = -Math.PI / 2; ground.position.y = -.19; ground.receiveShadow = true; scene.add(ground);
+
+  const controls = new OrbitControls(camera, renderer.domElement);
+  controls.enableDamping = true; controls.dampingFactor = .065;
+  controls.minDistance = 8; controls.maxDistance = 30;
+  controls.maxPolarAngle = Math.PI * .485;
+  controls.target.set(0, totalH * .48, 0);
+  camera.position.set(width * 1.55, totalH * .95 + 5, depth * 1.9);
+  controls.update();
+
+  const badge = document.createElement('div');
+  badge.className = 'fast3d-badge';
+  badge.textContent = 'LIVE WEBGL MODEL · DRAG TO ORBIT';
   container.appendChild(badge);
 
-  let W=1,H=1,dpr=1;
-  let yaw=0,pitch=0.08,zoom=1,drag=false,lx=0,ly=0,auto=false,raf=0,pinch=0;
-  const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
-  const V=(x,y,z)=>({x,y,z});
-
-  function resize(){
-    const r=container.getBoundingClientRect();
-    W=Math.max(320,r.width); H=Math.max(300,r.height);
-    dpr=Math.min(window.devicePixelRatio||1,1.5);
-    canvas.width=Math.round(W*dpr); canvas.height=Math.round(H*dpr);
-    canvas.style.width=W+'px'; canvas.style.height=H+'px'; draw();
+  let animationId = 0, autoRotate = false, disposed = false;
+  function resize() {
+    if (disposed) return;
+    const rect = container.getBoundingClientRect();
+    const w = Math.max(1, rect.width), h = Math.max(1, rect.height);
+    camera.aspect = w / h; camera.updateProjectionMatrix();
+    renderer.setSize(w, h, false);
   }
-
-  function cam(p){
-    const cy=Math.cos(yaw),sy=Math.sin(yaw);
-    let x=p.x*cy-p.z*sy, z=p.x*sy+p.z*cy;
-    const cp=Math.cos(pitch),sp=Math.sin(pitch);
-    const y=p.y*cp-z*sp; z=p.y*sp+z*cp;
-    const scale=Math.min(W/900,H/560)*0.96*zoom;
-    return {x:W/2+x*scale,y:H*0.57-y*scale,z};
+  const resizeObserver = new ResizeObserver(resize);
+  resizeObserver.observe(container); resize();
+  function animate() {
+    if (disposed) return;
+    animationId = requestAnimationFrame(animate);
+    if (autoRotate) building.rotation.y += .004;
+    controls.update(); renderer.render(scene, camera);
   }
-
-  const faces=[];
-  // Stable painter's rendering with back-face culling.  This is the important
-  // fix for the previous window/door glitch: hidden exterior panels are never
-  // painted through the solid wall when the model rotates.
-  function add(points,fill,stroke='rgba(25,32,38,.14)',order=0,always=false){
-    const a=points[0],b=points[1],c=points[2];
-    const ux=b.x-a.x,uy=b.y-a.y,uz=b.z-a.z;
-    const vx=c.x-a.x,vy=c.y-a.y,vz=c.z-a.z;
-    const nx=uy*vz-uz*vy, ny=uz*vx-ux*vz, nz=ux*vy-uy*vx;
-    const len=Math.hypot(nx,ny,nz)||1;
-    const normal={x:nx/len,y:ny/len,z:nz/len};
-    const center=points.reduce((q,p)=>({x:q.x+p.x,y:q.y+p.y,z:q.z+p.z}),{x:0,y:0,z:0});
-    center.x/=points.length;center.y/=points.length;center.z/=points.length;
-    faces.push({points,fill,stroke,order,normal,center,always,depth:points.reduce((n,p)=>n+cam(p).z,0)/points.length});
-  }
-  function box(x1,x2,y1,y2,z1,z2,front,side,back,top){
-    // Complete six-face solid. No openings are ever cut into the main volume.
-    add([V(x1,y1,z2),V(x2,y1,z2),V(x2,y2,z2),V(x1,y2,z2)],front);
-    add([V(x2,y1,z2),V(x2,y1,z1),V(x2,y2,z1),V(x2,y2,z2)],side);
-    add([V(x2,y1,z1),V(x1,y1,z1),V(x1,y2,z1),V(x2,y2,z1)],back);
-    add([V(x1,y1,z1),V(x1,y1,z2),V(x1,y2,z2),V(x1,y2,z1)],side);
-    add([V(x1,y2,z1),V(x2,y2,z1),V(x2,y2,z2),V(x1,y2,z2)],top);
-    add([V(x1,y1,z1),V(x2,y1,z1),V(x2,y1,z2),V(x1,y1,z2)],back);
-  }
-  function flatFace(points,fill,stroke='rgba(15,25,32,.5)',order=20){add(points,fill,stroke,order)}
-
-  // Draw a window directly on the correct wall plane. It is an opaque dark
-  // exterior panel, so it can never reveal an interior or create a hole.
-  function frontWindow(x1,x2,y1,y2,z,lit=false){
-    flatFace([V(x1,y1,z+0.7),V(x2,y1,z+0.7),V(x2,y2,z+0.7),V(x1,y2,z+0.7)],lit?'#9b7547':'#24495b','#1b2730',30);
-    flatFace([V((x1+x2)/2-1,y1+2,z+1),V((x1+x2)/2+1,y1+2,z+1),V((x1+x2)/2+1,y2-2,z+1),V((x1+x2)/2-1,y2-2,z+1)],'#c5d5dc',null,31);
-  }
-  function rearWindow(x1,x2,y1,y2,z,lit=false){
-    flatFace([V(x2,y1,z+0.7),V(x1,y1,z+0.7),V(x1,y2,z+0.7),V(x2,y2,z+0.7)],lit?'#9b7547':'#294f60','#1b2730',30);
-  }
-  function sideWindow(x,y1,y2,z1,z2,lit=false){
-    // Right-side exterior plane, normal points outward (+X).
-    flatFace([V(x+0.7,y1,z2),V(x+0.7,y2,z2),V(x+0.7,y2,z1),V(x+0.7,y1,z1)],lit?'#9b7547':'#294f60','#1b2730',30);
-  }
-  function leftWindow(x,y1,y2,z1,z2,lit=false){
-    // Left-side exterior plane, normal points outward (-X).
-    flatFace([V(x-0.7,y1,z1),V(x-0.7,y2,z1),V(x-0.7,y2,z2),V(x-0.7,y1,z2)],lit?'#9b7547':'#294f60','#1b2730',30);
-  }
-
-  function draw(){
-    ctx.setTransform(dpr,0,0,dpr,0,0);
-    const sky=ctx.createLinearGradient(0,0,0,H);
-    sky.addColorStop(0,'#c5dced');sky.addColorStop(.60,'#eef5f9');sky.addColorStop(1,'#d6d9d7');
-    ctx.fillStyle=sky;ctx.fillRect(0,0,W,H);
-    const glow=ctx.createRadialGradient(W*.80,H*.18,2,W*.80,H*.18,140);
-    glow.addColorStop(0,'rgba(255,225,160,.55)');glow.addColorStop(1,'rgba(255,225,160,0)');
-    ctx.fillStyle=glow;ctx.fillRect(0,0,W,H);
-
-    faces.length=0;
-
-    // Ground / road: one simple slab.
-    box(-430,430,-5,0,-320,320,'#858a87','#777c79','#6b706d','#9da19e');
-    box(-285,285,0,2,-235,245,'#a6a8a4','#90938f','#858884','#b8bab6');
-
-    // MAIN BUILDING — compact, fully closed 3-storey villa/apartment form.
-    // Approximate visual language of the supplied reference: white, grey,
-    // timber accent, stacked balconies and dark framed glazing.
-    box(-155,155,0,245,-92,92,'#ecebe6','#c9cbca','#b9bcba','#f8f7f2');
-    box(-145,145,245,365,-82,82,'#f2f0ea','#c7c9c7','#b8bab8','#ffffff');
-
-    // Right-hand stone/timber vertical feature, still a solid volume.
-    box(72,150,18,350,91,108,'#92745a','#6d5340','#5b4638','#b18a69');
-    for(let x=78;x<145;x+=11){
-      box(x,x+3,26,340,108,111,'#5a3c29','#402b20','#35231b','#7c563d');
-    }
-
-    // Central grey spine, flush with the main body.
-    box(-42,42,0,365,92,102,'#505b62','#3d474d','#303a40','#687278');
-
-    // Front windows, attached flush to solid façade.
-    frontWindow(-132,-82,48,118,93,true);
-    frontWindow(-72,-47,48,118,93,false);
-    frontWindow(48,68,48,118,93,true);
-    frontWindow(82,130,48,118,93,false);
-    frontWindow(-126,-78,266,326,83,false);
-    frontWindow(-68,-49,266,326,83,true);
-    frontWindow(46,67,266,326,83,false);
-    frontWindow(82,126,266,326,83,true);
-
-    // Stacked balconies are shallow exterior ledges with dark closed glazing.
-    box(-140,-48,120,128,89,110,'#b8b6af','#94938d','#7d7e79','#d0cec7');
-    box(45,138,120,128,89,110,'#b8b6af','#94938d','#7d7e79','#d0cec7');
-    box(-137,-50,128,140,93,99,'#303a40','#242d32','#1d252a','#4a555b');
-    box(48,135,128,140,93,99,'#303a40','#242d32','#1d252a','#4a555b');
-    box(-132,-54,330,338,80,100,'#b8b6af','#94938d','#7d7e79','#d0cec7');
-    box(50,132,330,338,80,100,'#b8b6af','#94938d','#7d7e79','#d0cec7');
-
-    // Entrance: solid projecting canopy and opaque door panel.
-    box(-100,15,0,18,92,160,'#d7d4cd','#b5b4af','#a3a4a0','#eeebe3');
-    frontWindow(-72,-25,25,112,161,false);
-    // Warm door frame accent.
-    box(-78,-72,28,112,162,166,'#684b35','#4c3627','#3a291f','#806047');
-
-    // SIDE ELEVATIONS — solid walls first, then attached windows.
-    sideWindow(156,50,118,-62,-20,false); sideWindow(156,50,118,10,54,true);
-    sideWindow(156,262,318,-52,-15,false); sideWindow(156,262,318,18,58,false);
-    leftWindow(-156,50,118,-62,-20,true); leftWindow(-156,50,118,10,54,false);
-    leftWindow(-156,262,318,-52,-15,false); leftWindow(-156,262,318,18,58,true);
-
-    // REAR — COMPLETE WALL. Windows are placed on the outside of the wall.
-    rearWindow(-122,-64,52,112,-93,false); rearWindow(-52,12,52,112,-93,true);
-    rearWindow(24,84,52,112,-93,false); rearWindow(94,126,52,112,-93,true);
-    rearWindow(-112,-48,270,325,-83,false); rearWindow(-38,36,270,325,-83,false); rearWindow(50,111,270,325,-83,true);
-    // Rear terrace attached to wall; no open cutaway.
-    box(-118,118,0,9,-118,-93,'#8e8d87','#74746f','#62635f','#a9a8a1');
-    box(-108,-102,9,100,-124,-117,'#684b35','#4b3527','#39281e','#7e5a3f');
-    box(95,101,9,100,-124,-117,'#684b35','#4b3527','#39281e','#7e5a3f');
-    box(-112,95,100,107,-125,-116,'#4c3526','#38271d','#2c1f18','#694a35');
-
-    // Roof cap and small rooftop service block.
-    box(-165,165,365,378,-98,98,'#f0eee8','#c5c7c4','#b4b6b3','#ffffff');
-    box(-55,48,378,410,-46,32,'#555f64','#40494e','#323a3f','#70797d');
-
-    // One coherent depth sort for every house face.
-    faces.sort((a,b)=>a.depth-b.depth || a.order-b.order);
-    // Camera position direction in world coordinates (orthographic camera).
-    const sy=Math.sin(yaw), cy=Math.cos(yaw), sp=Math.sin(pitch), cp=Math.cos(pitch);
-    const view={x:cp*sy,y:sp,z:cp*cy};
-    for(const f of faces){
-      // Do not draw a rear-facing polygon.  This prevents front windows,
-      // doors and decorative panels from appearing through side/rear walls.
-      const facing=f.normal.x*view.x+f.normal.y*view.y+f.normal.z*view.z;
-      if(!f.always && facing<=0.015) continue;
-      const q=f.points.map(cam);
-      ctx.beginPath();ctx.moveTo(q[0].x,q[0].y);for(let i=1;i<q.length;i++)ctx.lineTo(q[i].x,q[i].y);ctx.closePath();
-      ctx.fillStyle=f.fill;ctx.fill();
-      if(f.stroke){ctx.strokeStyle=f.stroke;ctx.lineWidth=f.order>=30?1.25:0.8;ctx.stroke()}
-    }
-
-    // Foreground contact shadow and minimal landscaping.
-    ctx.globalAlpha=.16;const s1=cam(V(-180,0,125)),s2=cam(V(180,0,125));
-    ctx.fillStyle='#202525';ctx.beginPath();ctx.ellipse((s1.x+s2.x)/2,(s1.y+s2.y)/2,Math.abs(s2.x-s1.x)*.48,24,0,0,Math.PI*2);ctx.fill();ctx.globalAlpha=1;
-    function tree(x,z){
-      const p=cam(V(x,0,z)),t=cam(V(x,52,z));const h=Math.max(18,p.y-t.y);
-      ctx.fillStyle='#684832';ctx.fillRect(p.x-2,p.y-h*.38,4,h*.38);
-      ctx.fillStyle='#39704b';ctx.beginPath();ctx.ellipse(p.x,p.y-h*.65,h*.22,h*.30,0,0,Math.PI*2);ctx.fill();
-    }
-    tree(-245,120);tree(245,125);tree(-250,-210);tree(255,-215);
-  }
-
-  function down(e){drag=true;auto=false;lx=e.clientX;ly=e.clientY;canvas.setPointerCapture?.(e.pointerId)}
-  function move(e){if(!drag)return;yaw+=(e.clientX-lx)*.0065;pitch=clamp(pitch-(e.clientY-ly)*.0035,-.18,.28);lx=e.clientX;ly=e.clientY;draw()}
-  function up(e){drag=false;canvas.releasePointerCapture?.(e.pointerId)}
-  canvas.addEventListener('pointerdown',down);canvas.addEventListener('pointermove',move);canvas.addEventListener('pointerup',up);canvas.addEventListener('pointercancel',up);
-  canvas.addEventListener('wheel',e=>{e.preventDefault();zoom=clamp(zoom*Math.exp(-e.deltaY*.00065),.68,1.65);draw()},{passive:false});
-  container.addEventListener('touchstart',e=>{if(e.touches.length===2)pinch=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY)},{passive:true});
-  container.addEventListener('touchmove',e=>{if(e.touches.length===2&&pinch){const d=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY);zoom=clamp(zoom*d/pinch,.68,1.65);pinch=d;draw()}},{passive:true});
-  container.addEventListener('touchend',()=>pinch=0);
-  function tick(){if(auto){yaw+=.0038;draw()}raf=requestAnimationFrame(tick)}
-  window.addEventListener('resize',resize,{passive:true});resize();tick();
+  animate();
+  function setFront() { autoRotate = false; building.rotation.y = 0; camera.position.set(width * 1.55, totalH * .85 + 4, depth * 2.45); controls.target.set(0, totalH * .48, 0); controls.update(); }
+  function setRear() { autoRotate = false; building.rotation.y = Math.PI; camera.position.set(width * 1.55, totalH * .85 + 4, depth * 2.45); controls.target.set(0, totalH * .48, 0); controls.update(); }
   return {
-    reset(){auto=false;yaw=0;pitch=0.08;zoom=1;draw()},
-    front(){auto=false;yaw=0;pitch=0.08;zoom=1;draw()},
-    rear(){auto=false;yaw=Math.PI;pitch=0.08;zoom=1;draw()},
-    spin(){auto=!auto},
-    dispose(){cancelAnimationFrame(raf);window.removeEventListener('resize',resize);container.innerHTML=''}
+    reset() { autoRotate = false; building.rotation.y = 0; camera.position.set(width * 1.55, totalH * .95 + 5, depth * 1.9); controls.target.set(0, totalH * .48, 0); controls.update(); },
+    front: setFront,
+    rear: setRear,
+    spin() { autoRotate = !autoRotate; },
+    dispose() {
+      disposed = true; cancelAnimationFrame(animationId); resizeObserver.disconnect(); controls.dispose();
+      scene.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) { (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => m.dispose()); } });
+      renderer.dispose(); renderer.domElement.remove(); container.innerHTML = '';
+    }
   };
 };
 </script>
@@ -4675,11 +4657,14 @@ function openShop(id){
 let serenity3D=null;
 function ensureSerenity3D(){
   const host=document.getElementById('building3d');
-  if(!host) return;
-  if(window.createSerenityThreeD && !serenity3D) serenity3D=window.createSerenityThreeD(host);
+  if(!host || serenity3D) return;
+  if(!window.createSerenityThreeD){setTimeout(ensureSerenity3D,100);return;}
+  const cfg=window.__ulpin3DConfig||{floors:3,widthFt:60,depthFt:48,kind:'apartment'};
+  serenity3D=window.createSerenityThreeD(host,cfg);
 }
 function open3DModal(){
   const p=currentProp;
+  window.__ulpin3DConfig={floors:p.floorsCount||3,widthFt:p.footprint?.l||60,depthFt:p.footprint?.w||48,kind:p.type||'apartment'};
   document.getElementById('modal3d-title').textContent=p.name+' — Architectural 3D Model';
   document.getElementById('modal3d-sub').textContent='Fast closed exterior 3D • touch/mouse orbit • pinch/wheel zoom • full 360°';
   document.getElementById('modal3d-footprint').textContent=p.footprint.l+' × '+p.footprint.w+' ft';
@@ -4690,6 +4675,7 @@ function open3DModal(){
   requestAnimationFrame(ensureSerenity3D);
 }
 function open3DModalShop(){
+  window.__ulpin3DConfig={floors:1,widthFt:40,depthFt:55,kind:'shop'};
   document.getElementById('modal3d-title').textContent=currentShop.name+' — 3D Model';
   document.getElementById('modal3d-sub').textContent='Interactive 3D building view';
   document.getElementById('modal3d-footprint').textContent='40 × 55 ft';
@@ -4701,6 +4687,7 @@ function open3DModalShop(){
 }
 function open3DModalHouse(){
   const h=currentHouse;
+  window.__ulpin3DConfig={floors:1,widthFt:30,depthFt:40,kind:'house'};
   document.getElementById('modal3d-title').textContent=h.prop.name+' — Unit '+h.unitId+' — Architectural 3D Model';
   document.getElementById('modal3d-sub').textContent='Fast exterior 3D concept • full 360° touch / mouse view';
   document.getElementById('modal3d-footprint').textContent='30 × 40 ft';
@@ -4715,7 +4702,7 @@ function autoRotate360(){ensureSerenity3D();if(serenity3D)serenity3D.spin();}
 function serenity3DFront(){ensureSerenity3D();if(serenity3D)serenity3D.front();}
 function serenity3DRear(){ensureSerenity3D();if(serenity3D)serenity3D.rear();}
 function serenity3DReset(){ensureSerenity3D();if(serenity3D)serenity3D.reset();}
-function close3DModal(){document.getElementById('modal3d').classList.remove('show');}
+function close3DModal(){document.getElementById('modal3d').classList.remove('show');if(serenity3D){serenity3D.dispose();serenity3D=null;}}
 
 /* ======================================================================
    DIRECTIONS
