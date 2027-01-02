@@ -8689,8 +8689,23 @@ function makeBuilding(data){
   geometry.rotateX(-Math.PI/2);
   const shell=new THREE.Mesh(geometry,wallMat);shell.castShadow=true;shell.receiveShadow=true;group.add(shell);
   // Roof cap and parapet create architectural silhouette.
-  const roof=new THREE.Mesh(new THREE.BoxGeometry(width*.98,.32,depth*.98),material(0x555d65));
-  roof.position.set(0,height+.12,0);roof.castShadow=true;group.add(roof);
+ // Roof cap follows the actual building footprint.
+const roofGeometry = new THREE.ExtrudeGeometry(shape, {
+  depth: 0.24,
+  bevelEnabled: false,
+  steps: 1
+});
+roofGeometry.rotateX(-Math.PI / 2);
+
+const roof = new THREE.Mesh(
+  roofGeometry,
+  material(0x555d65, 0.88)
+);
+
+roof.position.y = height;
+roof.castShadow = true;
+roof.receiveShadow = true;
+group.add(roof);
   // Repeated glazed window modules around the principal facades.
   const rows=Math.max(1,floors), cols=Math.max(2,Math.floor(width/3.2));
   for(let level=0;level<rows;level++){
